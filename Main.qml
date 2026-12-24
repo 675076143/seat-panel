@@ -8,6 +8,7 @@ import org.kde.kirigami as K
 K.AbstractApplicationWindow {
     id: win
     required property var backend
+    readonly property var charge: backend?.charge ?? ({})
     readonly property var snapshot: backend?.state ?? ({})
     readonly property var names: snapshot.names || ["Robin","Ruby"]
     readonly property int owner: snapshot.owner ?? 0
@@ -78,7 +79,7 @@ K.AbstractApplicationWindow {
     function filtered(index) {
         const q = search.trim().toLowerCase()
         return shown.filter(r => r.seat === "seat"+index &&
-            (!q || (r.name+" "+r.detail+" "+r.status).toLowerCase().includes(q)) &&
+            (!q || (r.name+" "+r.detail+" "+r.code+" "+r.status).toLowerCase().includes(q)) &&
             (filterIndex===3 || (filterIndex===0 && (["input","pad"].includes(r.kind)
             || (r.kind==="screen" && r.active) )) ||
             (filterIndex===1 && r.kind==="pad") || (filterIndex===2 && r.kind==="screen") ||
@@ -389,7 +390,11 @@ K.AbstractApplicationWindow {
                                             text: win.shortName(row.modelData)
                                             font.weight: Font.DemiBold
                                         }
-                                        Caption { Layout.fillWidth: true; text: row.modelData.detail }
+                                        Caption {
+                                            Layout.fillWidth: true
+                                            readonly property string battery: win.charge[row.modelData.key] || ""
+                                            text: row.modelData.detail + (battery ? "  ·  电量 " + battery : "")
+                                        }
                                     }
                                     Rectangle {
                                         implicitWidth: 6; implicitHeight: 6; radius: 3
@@ -614,6 +619,23 @@ K.AbstractApplicationWindow {
         height: Math.min(win.height-50,470)
         modal: true
         title: "设备详情"
+        onClosed: win.backend?.cancelMeter()
+        header: ColumnLayout {
+            C.Label {
+                Layout.fillWidth: true
+                Layout.margins: 12
+                text: info.title
+                font.bold: true
+                elide: Text.ElideRight
+            }
+            RowLayout {
+                visible: !!info.device?.event
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                C.Button { text: "测速"; onClicked: win.backend.measure(info.deviceKey) }
+                C.Label { id: measurement; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            }
+        }
         contentItem: C.ScrollView {
             C.TextArea {
                 id: body
@@ -636,6 +658,19 @@ K.AbstractApplicationWindow {
             }
             C.Button { text: "关闭"; C.DialogButtonBox.buttonRole: C.DialogButtonBox.RejectRole }
         }
-        onOpened: body.text=win.backend.details(deviceKey)
+        function refreshDetails() {
+            const value = win.backend.details(deviceKey)
+            if (body.text !== value) body.text = value
+        }
+        onOpened: {
+            measurement.text = "持续移动 5 秒，测量输入帧率"
+            refreshDetails()
+        }
+        Connections {
+            target: win.backend
+            enabled: info.visible
+            function onTick() { info.refreshDetails() }
+            function onMeasured(value: string) { measurement.text = value }
+        }
     }
 }

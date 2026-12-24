@@ -65,6 +65,39 @@ def is_um2(code, path):
         path == 'pci-0000:1a:00.4-usb-0:2.2')
 
 
+def batteries(usb, root=Path('/sys/class/power_supply')):
+    result = defaultdict(list)
+    for supply in sorted(root.glob('*')):
+        if read(supply/'type') != 'Battery' or read(supply/'present') == '0':
+            continue
+        dev = next((p for p in supply.resolve().parents if p in usb), None)
+        if dev is None:
+            continue
+        capacity = read(supply/'capacity')
+        level = {'Critical': '极低', 'Low': '低', 'Normal': '中', 'High': '高',
+                 'Full': '满电'}.get(read(supply/'capacity_level'), '')
+        if capacity.isdecimal() and int(capacity) <= 100:
+            level = capacity + '%'
+        status = {'Charging': '充电中', 'Full': '已充满',
+                  'Discharging': '放电中', 'Not charging': '未充电'}.get(read(supply/'status'), '')
+        if level or status:
+            result[dev].append(' '.join(filter(None, (level, status))))
+    return result
+
+
+def polling(dev):
+    intervals = set()
+    for ep in dev.glob(dev.name+':*/ep_*'):
+        if read(ep/'type') != 'Interrupt' or read(ep/'direction') != 'in':
+            continue
+        value = read(ep/'interval')
+        if value.endswith(('ms', 'us')) and value[:-2].isdecimal():
+            us = int(value[:-2]) * (1000 if value.endswith('ms') else 1)
+            if us:
+                intervals.add(us)
+    return [f'{1000000/us:.6g} Hz' for us in sorted(intervals)]
+
+
 def scan():
     usb = [p.resolve() for p in USB.glob('[0-9]*-*') if ':' not in p.name and (p/'idVendor').exists()]
     cards = [p.resolve() for p in DRM.glob('card[0-9]')]
@@ -88,6 +121,7 @@ def scan():
                 name=monitor_name(port) or conn, detail=card.name+'  ·  '+conn,
                 status='使用中' if enabled else '未启用', active=enabled, icon='screen',
                 more=str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
+    power = batteries(usb)
     for dev in usb:
         if dev not in props:
             continue
@@ -119,9 +153,20 @@ def scan():
         mismatch = bool(seats - {parent_seat})
         if mismatch:
             status = '席位不一致' if um else '分接口分配'
+        rates = polling(dev) if kind in ('pad', 'input') else []
+        battery = ' / '.join(power[dev])
+        summary = ['USB '+dev.name]
+        if rates:
+            summary.append('标称 '+rates[0])
+        if not rates:
+            summary.append(code+extra)
         info = [name, 'USB '+dev.name+'    '+code, '设备编号  '+read(dev/'devnum'),
                 '协商速率  '+read(dev/'speed')+' Mb/s', 'USB 归属  '+parent_seat,
                 '电源状态  '+read(dev/'power/runtime_status')]
+        if kind in ('pad', 'input') or battery:
+            info.insert(2, '电量  '+(battery or '未上报'))
+        if rates:
+            info.insert(2, 'USB 标称轮询频率  '+' / '.join(rates)+'（非实测回报率）')
         for p in sorted(dev.glob(dev.name+':*')):
             driver = (p/'driver').resolve().name if (p/'driver').exists() else '未绑定'
             info.append(p.name+'    '+driver)
@@ -141,8 +186,11 @@ def scan():
             icon = 'audio'
         if 'e0' in classes:
             icon = 'radio'
-        rows.append(dict(key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
-            detail='USB '+dev.name+'  ·  '+code+extra, status=status,
+        event = next((p for p in nodes if p.name.startswith('event') and
+                      props.get(p, {}).get('ID_INPUT_KEYBOARD') != '1' and
+                      any(props.get(p, {}).get(k) == '1' for k in ('ID_INPUT_JOYSTICK', 'ID_INPUT_MOUSE'))), None)
+        rows.append(dict(event=event.name if event else '', eventPath=event, key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
+            detail='  ·  '.join(summary), battery=battery, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=read(dev/'devnum'), count=read(dev/'urbnum')))
     rows.sort(key=lambda r: (('pad','screen','input','usb','hub').index(r['kind']),r['name']))

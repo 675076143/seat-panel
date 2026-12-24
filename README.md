@@ -1,10 +1,12 @@
 # Seat Panel · 席位控制台
 
-面向 CachyOS 双席位主机的 Qt Quick 桌面工具。界面采用 QML 和 KDE Kirigami，跟随桌面的配色、字体和图标主题。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。每 2.5 秒刷新一次，无需打开输入设备。
+面向 CachyOS 双席位主机的 Qt Quick 桌面工具。界面采用 QML 和 KDE Kirigami，跟随桌面的配色、字体和图标主题。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。每 2.5 秒刷新一次，常规刷新无需打开输入设备。
+
+在所属席位打开鼠标或手柄详情，点击「测速」后持续移动 5 秒。面板以非独占方式统计 evdev SYN_REPORT 帧数，只保留计数。结果包含静止时间，重复状态可能被内核过滤。关闭详情即停止，键盘节点不参与测速。
 
 ## 使用
 
-在应用菜单打开「席位控制台」，或运行 `seat-panel`。点击设备查看 USB 端口、驱动、节点及席位。手柄详情中的传输频率来自 USB 请求计数，不能用来推断实际按键。连接记录只保留本次打开期间的最近 150 项，短于刷新间隔的事件可能遗漏。
+在应用菜单打开「席位控制台」，或运行 `seat-panel`。点击设备查看 USB 端口、驱动、节点及席位。输入设备列表显示 USB 中断 IN 端点中最快的标称轮询频率，详情列出所有不同频率。实际输入回报率还受固件、无线链路和使用状态影响。实时 USB 请求数取自整台设备的 urbnum 差值，包含其他接口的流量。电量和充电状态来自 Linux power_supply，按最近的 USB 父设备匹配。驱动未提供数据时，详情显示「未上报」。连接记录只保留本次打开期间的最近 150 项，短于刷新间隔的事件可能遗漏。
 
 拖动设备到另一侧席位并确认，或悬停后点击箭头。按 Esc、拖回原席位或取消确认都不会执行切换。窄窗口使用席位标签页，拖到底栏即可切换。选择「全部」查看集线器、USB 音频、蓝牙等设备。搜索支持名称、USB ID、端口和状态。
 
@@ -34,7 +36,7 @@
 
 ## 运行与安装
 
-依赖 Python 3、PyQt6、Qt Quick、Kirigami 6、KDE 桌面控件样式（Arch 包名为 `python-pyqt6 qt6-declarative kirigami qqc2-desktop-style breeze-icons`）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
+依赖 Python 3、PyQt6、Qt Quick、Kirigami 6、KDE 桌面控件样式（Arch 包名为 `python-evdev python-pyqt6 qt6-declarative kirigami qqc2-desktop-style breeze-icons`）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
 
 先以桌面用户运行检查和预览。
 

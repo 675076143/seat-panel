@@ -5,7 +5,8 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PyQt6.QtCore import (QObject, QProcess, QThread, QTimer, QUrl,
+from evdev import InputDevice, ecodes
+from PyQt6.QtCore import (QObject, QSocketNotifier, QProcess, QThread, QTimer, QUrl,
                           pyqtProperty, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
@@ -36,6 +37,10 @@ class Backend(QObject):
     def __init__(self):
         super().__init__()
         self.old = {}
+        self.meter = self.watcher = None
+        self.deadline = QTimer(self)
+        self.deadline.setSingleShot(True)
+        self.deadline.timeout.connect(self.finishMeter)
         self.history = deque(maxlen=150)
         self.snapshot = {}
         self.stamp = ''
@@ -50,6 +55,10 @@ class Backend(QObject):
     @pyqtProperty('QVariantMap', notify=changed)
     def state(self):
         return self.snapshot
+
+    @pyqtProperty('QVariantMap', notify=tick)
+    def charge(self):
+        return {key: row.get('battery', '') for key, row in self.old.items()}
 
     @pyqtProperty(int, constant=True)
     def dragDistance(self):
@@ -68,7 +77,72 @@ class Backend(QObject):
         if not self.worker.isRunning():
             self.worker.start()
 
+    measured = pyqtSignal(str)
+
+    @pyqtSlot(str)
+    def measure(self, key):
+        self.cancelMeter()
+        row = self.old.get(key, {})
+        node = row.get('event')
+        if not node:
+            self.measured.emit('没有可测速的输入节点')
+            return
+        try:
+            self.meter = InputDevice('/dev/input/' + node)
+            if (Path('/sys/class/input') / node).resolve() != row['eventPath']:
+                self.cancelMeter()
+                self.measured.emit('设备已更换，请刷新')
+                return
+        except OSError:
+            self.cancelMeter()
+            self.measured.emit('无法打开设备，请在所属席位重试')
+            return
+        self.frames = 0
+        self.started = time.monotonic()
+        self.watcher = QSocketNotifier(self.meter.fd, QSocketNotifier.Type.Read, self)
+        self.watcher.activated.connect(self.countFrames)
+        self.deadline.start(5000)
+        self.measured.emit('测速 5 秒，请持续移动鼠标或摇杆…')
+
+    def countFrames(self):
+        if self.meter is None:
+            return
+        try:
+            for event in self.meter.read():
+                if event.type != ecodes.EV_SYN:
+                    continue
+                if event.code == ecodes.SYN_DROPPED:
+                    self.cancelMeter()
+                    self.measured.emit('出现丢帧，请重新测速')
+                    return
+                if event.code == ecodes.SYN_REPORT:
+                    self.frames += 1
+        except BlockingIOError:
+            pass
+        except OSError:
+            self.cancelMeter()
+            self.measured.emit('设备已断开或访问权限已变化')
+
+    def finishMeter(self):
+        self.countFrames()
+        if self.meter is not None:
+            rate = self.frames / max(.001, time.monotonic() - self.started)
+            self.cancelMeter()
+            self.measured.emit(f'平均输入帧率 {rate:.1f} Hz，含静止时间' if self.frames else '未收到输入帧，请移动鼠标或摇杆后重试')
+
+    @pyqtSlot()
+    def cancelMeter(self):
+        self.deadline.stop()
+        if self.watcher is not None:
+            self.watcher.setEnabled(False)
+            self.watcher.deleteLater()
+            self.watcher = None
+        if self.meter is not None:
+            self.meter.close()
+            self.meter = None
+
     def stop(self):
+        self.cancelMeter()
         self.timer.stop()
         self.worker.wait()
 
@@ -103,10 +177,11 @@ class Backend(QObject):
                 self.record(f"{key}  {prev['name']} → {row['name']}  重新连接")
             elif row['seat'] != prev['seat'] or row['active'] != prev['active']:
                 self.record(f"{row['name']}  {row['seat']}  {row['status']}")
-            elif row['kind'] == 'pad' and row['count'].isdigit() and prev['count'].isdigit():
+            if (prev and prev.get('number') == row.get('number') and
+                    row.get('count', '').isdigit() and prev.get('count', '').isdigit()):
                 rate = (int(row['count']) - int(prev['count'])) / max(.01, now - prev['time'])
-                row['more'] += f'\nUSB 请求约 {max(0, rate):.0f} 次/秒（含轮询，不代表按键次数）'
-                if row['active']:
+                row['more'] = f'USB 请求约 {max(0, rate):.0f} 次/秒（全部接口）\n' + row['more']
+                if row['kind'] == 'pad' and row['active']:
                     row['status'] = '传输中' if rate > 0 else '已识别'
         for key in self.old.keys() - current.keys():
             self.record(f"{key}  {self.old[key]['name']}  断开")
@@ -114,7 +189,7 @@ class Backend(QObject):
             self.record('开始监测本次会话')
         self.old = current
         # Exclude counters so a polling tick cannot destroy a focused or dragged row.
-        rows = [{k: v for k, v in r.items() if k not in ('time', 'count', 'more')}
+        rows = [{k: v for k, v in r.items() if k not in ('time', 'count', 'more', 'battery', 'eventPath')}
                 for r in snap['rows']]
         pads = [r for r in rows if r.get('um')]
         owner = snap['owner']
