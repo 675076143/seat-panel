@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        subject.user == "Ruby" && subject.local && subject.active &&
+        subject.seat == "seat1" && action.lookup("verb") == "start" &&
+        ["8bitdo-seat@ruby.service", "8bitdo-seat@robin.service"].indexOf(action.lookup("unit")) >= 0)
+        return polkit.Result.YES;
+});

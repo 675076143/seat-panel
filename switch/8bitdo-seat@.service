@@ -1,0 +1,8 @@
+[Unit]
+Description=Assign 8BitDo USB controllers to %i
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -w 10 /run/8bitdo-seat.lock /usr/local/libexec/8bitdo-seat %i
+TimeoutStartSec=50
+NoNewPrivileges=yes
+ProtectHome=yes

@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+if [[ -e /run/8bitdo-ruby ]]; then
+    current=Ruby
+    next=Robin
+    target=robin
+else
+    current=Robin
+    next=Ruby
+    target=ruby
+fi
+kdialog --title '八位堂手柄' --yes-label "切换给 $next" --no-label '取消' --yesno "八位堂 USB 手柄当前归 $current 使用。
+
+切换后，原席位的八位堂手柄会断开。北通不受影响。
+重启电脑后默认归 Robin。" || exit 0
+if systemctl --no-ask-password start "8bitdo-seat@$target.service"; then
+    notify-send -i input-gaming '八位堂手柄' "已分配给 $next。手柄若在待机，请按电源键。"
+else
+    kdialog --error '八位堂手柄切换未完成，请检查当前席位和系统服务日志。'
+fi

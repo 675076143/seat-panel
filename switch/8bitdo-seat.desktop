@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=八位堂手柄
+Comment=在 Ruby 和 Robin 之间切换八位堂 USB 手柄
+Icon=input-gaming
+Exec=/usr/local/bin/8bitdo-switch
+Terminal=false
+Categories=Game;
+StartupNotify=false

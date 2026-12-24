@@ -1,0 +1,33 @@
+#!/usr/bin/python3 -I
+from pathlib import Path
+import subprocess,sys
+
+target, = sys.argv[1:]
+if target not in ('robin','ruby'):
+    sys.exit(2)
+flag=Path('/run/8bitdo-ruby')
+if target=='ruby':
+    flag.touch()
+else:
+    flag.unlink(missing_ok=True)
+for path in Path('/sys/bus/usb/devices').glob('[0-9]*-*'):
+    if ':' in path.name:
+        continue
+    try:
+        dev=path.resolve(strict=True)
+        vid=(dev/'idVendor').read_text().strip()
+        pid=(dev/'idProduct').read_text().strip()
+        if vid!='2dc8' and not (vid=='057e' and pid=='2009' and
+            dev.parent.parent.parent.name=='0000:1a:00.4' and dev.name.endswith('-2.2')):
+            continue
+        def trigger(*args):
+            subprocess.run(['/usr/bin/udevadm','trigger','--action=change','--settle',*args],check=True)
+        trigger(str(dev))
+        # Recreate input nodes to release old open handles when moving a live pad.
+        if pid!='3109':
+            cfg=dev/'bConfigurationValue'
+            cfg.write_text(cfg.read_text().strip())
+        trigger('--parent-match='+str(dev))
+    except FileNotFoundError:
+        # A re-enumerating receiver will pick up the current rule on add.
+        continue

@@ -1,0 +1,134 @@
+"""Read-only hardware inventory. No input devices are opened."""
+from collections import defaultdict
+from pathlib import Path
+import subprocess
+
+USB = Path('/sys/bus/usb/devices')
+DRM = Path('/sys/class/drm')
+INPUT = Path('/sys/class/input')
+NAMES = ('Robin', 'Ruby')
+FLAG = Path('/run/8bitdo-ruby')
+
+
+def read(p):
+    try:
+        return p.read_text().strip()
+    except OSError:
+        return ''
+
+
+def query(*args):
+    return subprocess.run(args, text=True, capture_output=True, timeout=3).stdout
+
+
+def sessions():
+    result = []
+    for seat in ('seat0', 'seat1'):
+        active = query('loginctl', 'show-seat', seat, '-p', 'ActiveSession', '--value').strip()
+        if not active:
+            result.append('无活动会话')
+            continue
+        props = query('loginctl', 'show-session', active, '-p', 'Name', '-p', 'Class', '-p', 'Type', '-p', 'LockedHint')
+        data = dict(line.split('=', 1) for line in props.splitlines() if '=' in line)
+        state = '登录界面' if data.get('Class') == 'greeter' else data.get('Name', '未知')
+        if data.get('LockedHint') == 'yes':
+            state += ' · 已锁定'
+        result.append(state + '  /  ' + data.get('Type', '').capitalize())
+    return result
+
+
+def properties(paths):
+    rows = {}
+    raw = query('udevadm', 'info', '-q', 'property', *map(str, paths))
+    for line in raw.splitlines():
+        key, sep, val = line.partition('=')
+        if key == 'DEVPATH':
+            row = rows[Path('/sys' + val)] = {}
+        elif sep and rows:
+            row[key] = val
+    return rows
+
+
+def monitor_name(port):
+    try:
+        data = (port / 'edid').read_bytes()
+    except OSError:
+        return ''
+    for i in range(54, 126, 18):
+        if data[i:i+4] == bytes.fromhex('000000fc'):
+            return data[i+5:i+18].decode('ascii', 'ignore').strip(' \0\n')
+    return ''
+
+
+def is_um2(code, path):
+    return code.startswith('2dc8:') or (code == '057e:2009' and
+        path == 'pci-0000:1a:00.4-usb-0:2.2')
+
+
+def scan():
+    usb = [p.resolve() for p in USB.glob('[0-9]*-*') if ':' not in p.name and (p/'idVendor').exists()]
+    cards = [p.resolve() for p in DRM.glob('card[0-9]')]
+    inputs = [p.resolve() for glob in ('event*', 'js*') for p in INPUT.glob(glob)]
+    props = properties(usb + cards + inputs)
+    children = defaultdict(list)
+    for node in inputs:
+        for parent in node.parents:
+            if parent in usb:
+                children[parent].append(node)
+                break
+    rows = []
+    for card in cards:
+        seat = props.get(card, {}).get('ID_SEAT', 'seat0')
+        for port in sorted(card.glob('card*-*')):
+            if read(port/'status') != 'connected':
+                continue
+            conn = port.name.split('-', 1)[1]
+            enabled = read(port/'enabled') == 'enabled'
+            rows.append(dict(key=port.name, kind='screen', seat=seat,
+                name=monitor_name(port) or conn, detail=card.name+'  ·  '+conn,
+                status='使用中' if enabled else '未启用', active=enabled, more=str(port)))
+    for dev in usb:
+        if dev not in props:
+            continue
+        data = props[dev]
+        code = read(dev/'idVendor') + ':' + read(dev/'idProduct')
+        parent_seat = data.get('ID_SEAT', 'seat0')
+        nodes = sorted(children[dev])
+        pads = [p for p in nodes if p.name.startswith('js')]
+        seats = {props[p].get('ID_SEAT', 'seat0') for p in (pads or nodes) if p in props}
+        seat = next(iter(seats)) if len(seats)==1 else parent_seat
+        name = read(dev/'product') or code
+        um = is_um2(code, data.get('ID_PATH'))
+        bt = code in ('20dd:5127', '20bc:5127')
+        extra = ''
+        if um or bt or pads:
+            kind = 'pad'
+            if um:
+                name = '八位堂  ·  '+{'3109':'接收器','310b':'XInput','2009':'Switch Pro'}.get(code[5:],name)
+            if bt:
+                name = '北通 KP40A'
+            extra = '  ·  ' + pads[0].name if pads else ''
+            status = '已识别' if pads else ('待机' if code in ('2dc8:3109','20dd:5127') else '无输入节点')
+        elif read(dev/'bDeviceClass') == '09':
+            kind, status = 'hub', '已连接'
+        elif nodes and name!='MYSTIC LIGHT':
+            kind, status = 'input', '已连接'
+        else:
+            kind, status = 'usb', '已连接'
+        mismatch = bool(seats - {parent_seat})
+        if mismatch:
+            status = '席位不一致' if um else '分接口分配'
+        info = [name, 'USB '+dev.name+'    '+code, '设备编号  '+read(dev/'devnum'),
+                '协商速率  '+read(dev/'speed')+' Mb/s', 'USB 归属  '+parent_seat,
+                '电源状态  '+read(dev/'power/runtime_status')]
+        for p in sorted(dev.glob(dev.name+':*')):
+            driver = (p/'driver').resolve().name if (p/'driver').exists() else '未绑定'
+            info.append(p.name+'    '+driver)
+        for p in nodes:
+            info.append('/dev/input/'+p.name+'    '+props.get(p,{}).get('ID_SEAT','seat0'))
+        rows.append(dict(key=dev.name, kind=kind, seat=seat, name=name,
+            detail='USB '+dev.name+'  ·  '+code+extra, status=status,
+            active=not mismatch and (kind!='pad' or bool(pads)), um=um,
+            more='\n'.join(info), number=read(dev/'devnum'), count=read(dev/'urbnum')))
+    rows.sort(key=lambda r: (('pad','screen','input','usb','hub').index(r['kind']),r['name']))
+    return dict(rows=rows, sessions=sessions(), owner=int(FLAG.exists()))

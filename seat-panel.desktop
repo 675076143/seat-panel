@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=席位控制台
+GenericName=双席位设备管理
+Comment=查看 Robin 和 Ruby 的设备、连接动态，调整八位堂手柄归属
+Exec=/usr/local/bin/seat-panel
+Icon=seat-panel
+Categories=System;
+Keywords=multiseat;USB;Robin;Ruby;手柄;席位;
+Terminal=false
+StartupWMClass=seat-panel
