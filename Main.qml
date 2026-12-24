@@ -46,6 +46,11 @@ K.AbstractApplicationWindow {
             showPassiveNotification("切换进行中，请先保留或撤回")
         }
     }
+    ManageDialog {
+        id: manageDialog
+        backend: win.backend
+        onSteamRequested: { close(); steamDialog.open() }
+    }
     SteamDialog { id: steamDialog; backend: win.backend }
     Connections {
         target: win.backend
@@ -221,9 +226,19 @@ K.AbstractApplicationWindow {
                 onVisibleChanged: if (!visible) clear()
             }
             ActionButton {
-                text: "Steam"
-                objectName: "steamButton"
-                onClicked: steamDialog.open()
+                text: "管理"
+                objectName: "manageButton"
+                onClicked: menu.open()
+                C.Menu {
+                    id: menu
+                    y: parent.height
+                    C.MenuItem { objectName: "steamButton"; text: "Steam 游戏共享"; icon.name: "steam"; onTriggered: steamDialog.open() }
+                    C.MenuSeparator {}
+                    C.MenuItem { text: "音频管理"; icon.name: "audio-volume-high"; onTriggered: manageDialog.showPage(0) }
+                    C.MenuItem { text: "显示管理"; icon.name: "video-display"; onTriggered: manageDialog.showPage(1) }
+                    C.MenuItem { text: "会话管理"; icon.name: "system-users"; onTriggered: manageDialog.showPage(2) }
+                    C.MenuItem { text: "故障诊断"; icon.name: "tools-report-bug"; onTriggered: manageDialog.showPage(3) }
+                }
             }
             ActionButton {
                 visible: !win.narrow

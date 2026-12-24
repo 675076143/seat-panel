@@ -20,7 +20,7 @@ install -m 644 switch/8bitdo-seat@.service /etc/systemd/system/
 install -m 644 switch/48-8bitdo-seat.rules /etc/polkit-1/rules.d/
 systemctl daemon-reload
 install -d /usr/local/lib/seat-panel /usr/local/share/applications /usr/local/share/icons/hicolor/scalable/apps
-install -m 644 panel.py devices.py steam_panel.py SteamDialog.qml Main.qml Glyph.qml seat-panel.svg /usr/local/lib/seat-panel/
+install -m 644 panel.py devices.py steam_panel.py SteamDialog.qml management.py ManageDialog.qml Main.qml Glyph.qml seat-panel.svg /usr/local/lib/seat-panel/
 install -m 755 seat-panel /usr/local/bin/seat-panel
 install -m 644 seat-panel.svg /usr/local/share/icons/hicolor/scalable/apps/
 install -m 644 seat-panel.desktop /usr/local/share/applications/

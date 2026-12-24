@@ -49,6 +49,12 @@ class Backend(QObject):
         self.snapshot = {}
         self.stamp = ''
         self.job = None
+        self.desktopData = {}
+        self.modePending = False
+        self.desktopJob = QProcess(self)
+        self.desktopJob.readyReadStandardOutput.connect(self.deskOutput)
+        self.desktopJob.finished.connect(self.deskDone)
+        self.desktopJob.stateChanged.connect(lambda _: self.deskChanged.emit())
         self.steam = {}
         self.steamJob = QProcess(self)
         self.steamJob.finished.connect(self.steamDone)
@@ -63,6 +69,65 @@ class Backend(QObject):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(2500)
         self.refresh()
+
+    deskChanged = pyqtSignal()
+    previewMode = pyqtSignal()
+
+    @pyqtProperty('QVariantMap', notify=deskChanged)
+    def desk(self):
+        return self.desktopData
+
+    @pyqtProperty(bool, notify=deskChanged)
+    def deskBusy(self):
+        return self.desktopJob.state() != QProcess.ProcessState.NotRunning
+
+    @pyqtSlot(str, str, str, str)
+    def manage(self, page, action, key, value):
+        if self.deskBusy:
+            return
+        if self.desktopData.get('page') != page:
+            self.desktopData = {'page': page}
+        self.desktopData.pop('error', None)
+        self.desktopData.pop('note', None)
+        self.modePending = action == 'mode'
+        self.desktopJob.start('/usr/bin/python3', ['-I', str(ROOT/'management.py'),
+                                                   page, action, key, value])
+        self.deskChanged.emit()
+
+    def deskOutput(self):
+        while self.desktopJob.canReadLine():
+            data = bytes(self.desktopJob.readLine()).strip()
+            if data == b'TRIAL':
+                self.previewMode.emit()
+            else:
+                try:
+                    result = json.loads(data)
+                except ValueError:
+                    result = {'error': '无法解析桌面服务响应'}
+                if result.get('error'):
+                    self.desktopData['error'] = result['error']
+                else:
+                    self.desktopData = dict(result, page=self.desktopData['page'])
+                self.deskChanged.emit()
+
+    def deskDone(self, code, status):
+        self.deskOutput()
+        self.modePending = False
+        if code:
+            self.desktopData['error'] = '桌面操作意外退出，请重新检查'
+        self.deskChanged.emit()
+
+    @pyqtSlot(bool)
+    def chooseMode(self, keep):
+        if self.modePending and self.deskBusy:
+            self.desktopJob.write(b'keep\n' if keep else b'undo\n')
+            self.desktopJob.closeWriteChannel()
+
+    @pyqtSlot(str)
+    def settings(self, module):
+        if module in ('kcm_kscreen','kcm_pulseaudio','kcm_screenlocker'):
+            if not QProcess.startDetached('/usr/bin/kcmshell6', [module])[0]:
+                self.message.emit('无法打开 KDE 设置')
 
     steamChanged = pyqtSignal()
 
@@ -206,6 +271,9 @@ class Backend(QObject):
             self.meter = None
 
     def stop(self):
+        if self.modePending:
+            self.chooseMode(False)
+            self.desktopJob.waitForFinished(30000)
         self.cancelMeter()
         self.timer.stop()
         self.worker.wait()
