@@ -13,6 +13,25 @@ NAMES = ('Robin', 'Ruby')
 FLAG = Path('/run/8bitdo-ruby')
 
 
+USB_NAMES = {
+    '1532:00ab': '雷蛇 巴塞利斯蛇 V3 专业版',
+    '373b:1216': 'ATK NK 无线鼠标接收器',
+    '3837:60c6': '迈从 K20 GT 键盘',
+    '320f:5088': '无线游戏键盘',
+    '3554:fa09': 'CX 2.4G 无线接收器',
+    '045e:0800': '微软 微型无线收发器 v2.0',
+    '1462:7d67': '微星 神光同步灯效控制器',
+    '0db0:3130': 'USB 音频设备',
+    '0e8d:0616': '联发科 蓝牙适配器',
+}
+
+
+def display_name(code, product):
+    if product.endswith(' Hub') or product.endswith(' Hub [MTT]'):
+        return product.replace(' Hub', ' 集线器')
+    return USB_NAMES.get(code, product)
+
+
 def read(p):
     try:
         return p.read_text().strip()
@@ -131,10 +150,12 @@ def scan(local_levels=(0, {})):
                 continue
             conn = port.name.split('-', 1)[1]
             enabled = read(port/'enabled') == 'enabled'
+            original = monitor_name(port) or conn
+            title = {'SAMSUNG': '三星显示器', '27C2A Pro': 'TCL 27C2A Pro 显示器'}.get(original, original+' 显示器')
             rows.append(dict(key=port.name, kind='screen', seat=seat,
-                name=monitor_name(port) or conn, detail=card.name+'  ·  '+conn,
+                name=title, original=original, detail=card.name+'  ·  '+conn,
                 status='使用中' if enabled else '未启用', active=enabled, icon='screen',
-                more=str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
+                more='原始名称  '+original+'\n'+str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
     power = batteries(usb)
     levels, measured = vendor_levels()
     for dev in usb:
@@ -147,7 +168,8 @@ def scan(local_levels=(0, {})):
         pads = [p for p in nodes if p.name.startswith('js')]
         seats = {props[p].get('ID_SEAT', 'seat0') for p in (pads or nodes) if p in props}
         seat = next(iter(seats)) if len(seats)==1 else parent_seat
-        name = read(dev/'product') or code
+        original = read(dev/'product') or code
+        name = original
         um = is_um2(code, data.get('ID_PATH'))
         bt = code in ('20dd:5127', '20bc:5127')
         extra = ''
@@ -188,7 +210,8 @@ def scan(local_levels=(0, {})):
             summary.append('标称 '+rates[0])
         if not rates:
             summary.append(code+extra)
-        info = [name, 'USB '+dev.name+'    '+code, '设备编号  '+read(dev/'devnum'),
+        name = display_name(code, name)
+        info = ['原始名称  '+original, 'USB '+dev.name+'    '+code, '设备编号  '+read(dev/'devnum'),
                 '协商速率  '+read(dev/'speed')+' Mb/s', 'USB 归属  '+parent_seat,
                 '电源状态  '+read(dev/'power/runtime_status')]
         if kind in ('pad', 'input') or battery:
@@ -204,7 +227,7 @@ def scan(local_levels=(0, {})):
         classes = {read(f) for f in dev.glob(dev.name+':*/bInterfaceClass')}
         icon = kind
         if kind == 'input':
-            if 'mouse' in name.lower() or 'basilisk' in name.lower():
+            if 'mouse' in original.lower() or 'basilisk' in original.lower():
                 icon = 'mouse'
             elif 'ID_INPUT_KEYBOARD' in types or 'K20 GT' in name:
                 icon = 'keyboard'
@@ -217,7 +240,7 @@ def scan(local_levels=(0, {})):
         event = next((p for p in nodes if p.name.startswith('event') and
                       props.get(p, {}).get('ID_INPUT_KEYBOARD') != '1' and
                       any(props.get(p, {}).get(k) == '1' for k in ('ID_INPUT_JOYSTICK', 'ID_INPUT_MOUSE'))), None)
-        rows.append(dict(event=event.name if event else '', eventPath=event, key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
+        rows.append(dict(event=event.name if event else '', eventPath=event, original=original, key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
             detail='  ·  '.join(summary), battery=battery, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=devnum, count=read(dev/'urbnum')))

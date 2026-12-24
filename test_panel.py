@@ -10,7 +10,7 @@ from PyQt6.QtQuick import QQuickWindow
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
-from devices import is_um2
+from devices import display_name, is_um2
 from panel import Backend, load_ui
 
 
@@ -43,6 +43,11 @@ class TestPanel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_localized_names(self):
+        self.assertIn('雷蛇', display_name('1532:00ab', 'Razer Basilisk V3 Pro'))
+        self.assertEqual(display_name('05e3:0610', 'USB2.1 Hub'), 'USB2.1 集线器')
+        self.assertEqual(display_name('1234:5678', 'Example'), 'Example')
 
     def test_device_scope(self):
         port = 'pci-0000:1a:00.4-usb-0:2.2'

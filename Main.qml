@@ -79,7 +79,7 @@ K.AbstractApplicationWindow {
     function filtered(index) {
         const q = search.trim().toLowerCase()
         return shown.filter(r => r.seat === "seat"+index &&
-            (!q || (r.name+" "+r.detail+" "+r.code+" "+r.status).toLowerCase().includes(q)) &&
+            (!q || (r.name+" "+(r.original || "")+" "+r.detail+" "+r.code+" "+r.status).toLowerCase().includes(q)) &&
             (filterIndex===3 || (filterIndex===0 && (["input","pad"].includes(r.kind)
             || (r.kind==="screen" && r.active) )) ||
             (filterIndex===1 && r.kind==="pad") || (filterIndex===2 && r.kind==="screen") ||
