@@ -60,10 +60,11 @@ K.AbstractApplicationWindow {
     function tone(index) {
         return index === 0 ? (dark ? "#aaaaff" : "#5148c7") : (dark ? "#63dfd0" : "#007871")
     }
+    function gpuOutput(d) { return d.kind === "screen" || d.kind === "hdmi_audio" }
     function other(d) { return d.seat === "seat0" ? 1 : 0 }
     function ask(d, target) {
         if (!d || backend.busy || target !== other(d) || confirm.visible) return
-        if (d.kind === "screen") {
+        if (gpuOutput(d)) {
             inspect(d.key, d.name)
             return
         }
@@ -80,7 +81,7 @@ K.AbstractApplicationWindow {
         const q = search.trim().toLowerCase()
         return shown.filter(r => r.seat === "seat"+index &&
             (!q || (r.name+" "+(r.original || "")+" "+r.detail+" "+r.code+" "+r.status).toLowerCase().includes(q)) &&
-            (filterIndex===3 || (filterIndex===0 && (["input","pad"].includes(r.kind)
+            (filterIndex===3 || (filterIndex===0 && (["input","pad","hdmi_audio"].includes(r.kind)
             || (r.kind==="screen" && r.active) )) ||
             (filterIndex===1 && r.kind==="pad") || (filterIndex===2 && r.kind==="screen") ||
             (filterIndex===4 && r.kind==="input")))
@@ -327,7 +328,7 @@ K.AbstractApplicationWindow {
                             delegate: C.AbstractButton {
                                 id: row
                                 required property var modelData
-                                readonly property bool displayOnly: modelData.kind === "screen"
+                                readonly property bool displayOnly: win.gpuOutput(modelData)
                                 readonly property bool movable: !win.backend?.busy
                                 objectName: "device-"+modelData.key
                                 width: list.width - (list.contentHeight > list.height ? 22 : 0)
@@ -395,7 +396,7 @@ K.AbstractApplicationWindow {
                                     }
                                     Glyph {
                                         Layout.rightMargin: 10
-                                        kind: row.displayOnly ? "screen" : "drag"
+                                        kind: row.displayOnly ? row.modelData.icon : "drag"
                                         ink: win.muted
                                         implicitWidth: 17
                                         opacity: quick.visible ? 0 : 1
@@ -410,7 +411,7 @@ K.AbstractApplicationWindow {
                                     hoverEnabled: true
                                     C.ToolTip.visible: containsMouse && !pressed && !win.dragging
                                     C.ToolTip.delay: 800
-                                    C.ToolTip.text: row.displayOnly ? "显示输出跟随显卡，点击查看详情" : "拖到另一席位 · 点击查看详情"
+                                    C.ToolTip.text: row.displayOnly ? "接口跟随显卡，点击查看详情" : "拖到另一席位 · 点击查看详情"
                                     property point origin
                                     property bool moved: false
                                     onPressed: mouse => { moved=false; origin=Qt.point(mouse.x,mouse.y) }
@@ -646,7 +647,7 @@ K.AbstractApplicationWindow {
                 onClicked: win.backend.readRestricted()
             }
             C.Button {
-                visible: !!info.device && info.device.kind !== "screen"
+                visible: !!info.device && !win.gpuOutput(info.device)
                 enabled: !win.backend?.busy
                 text: info.device ? "切换给 "+win.names[win.other(info.device)] : ""
                 C.DialogButtonBox.buttonRole: C.DialogButtonBox.ActionRole

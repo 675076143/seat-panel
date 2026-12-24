@@ -78,7 +78,7 @@ def properties(paths):
 MONITOR_NAMES = {
     '27C2A Pro': 'TCL 27C2A Pro',
     '27M2V-D': '联合创新 INNOCN 27M2V-D',
-    'SAMSUNG': '三星显示器',
+    'SAMSUNG': '三星 HDMI 设备',
 }
 
 
@@ -163,10 +163,13 @@ def scan(local_levels=(0, {})):
             enabled = read(port/'enabled') == 'enabled'
             original = monitor_name(port) or conn
             title = MONITOR_NAMES.get(original, original+' 显示器')
-            rows.append(dict(key=port.name, kind='screen', seat=seat,
+            soundbar = conn == 'HDMI-A-2' and original == 'SAMSUNG'
+            if soundbar:
+                title = '三星 HW-Q990D 回音壁'
+            rows.append(dict(key=port.name, kind='hdmi_audio' if soundbar else 'screen', seat=seat,
                 name=title, original=original, detail=card.name+'  ·  '+conn,
-                status='使用中' if enabled else '未启用', active=enabled, icon='screen',
-                more='原始名称  '+original+'\n'+str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
+                status=('HDMI 已启用' if enabled else 'HDMI 未启用') if soundbar else ('使用中' if enabled else '未启用'), active=enabled, icon='audio' if soundbar else 'screen',
+                more='原始名称  '+original+'\n'+str(port)+'\nHDMI / DP 接口由显卡管理，不能单独更改 logind 席位。'))
     power = batteries(usb)
     levels, measured = vendor_levels()
     for dev in usb:
@@ -257,7 +260,7 @@ def scan(local_levels=(0, {})):
             detail='  ·  '.join(summary), battery=battery, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=devnum, count=read(dev/'urbnum')))
-    rows.sort(key=lambda r: (('pad','screen','input','usb','hub').index(r['kind']),r['name']))
+    rows.sort(key=lambda r: (('pad','screen','hdmi_audio','input','usb','hub').index(r['kind']),r['name']))
     for row in rows:
         if 'code' not in row:
             continue
