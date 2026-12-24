@@ -75,6 +75,13 @@ def properties(paths):
     return rows
 
 
+MONITOR_NAMES = {
+    '27C2A Pro': 'TCL 27C2A Pro',
+    '27M2V-D': '联合创新 INNOCN 27M2V-D',
+    'SAMSUNG': '三星显示器',
+}
+
+
 def monitor_name(port):
     try:
         data = (port / 'edid').read_bytes()
@@ -155,7 +162,7 @@ def scan(local_levels=(0, {})):
             conn = port.name.split('-', 1)[1]
             enabled = read(port/'enabled') == 'enabled'
             original = monitor_name(port) or conn
-            title = {'SAMSUNG': '三星显示器', '27C2A Pro': 'TCL 27C2A Pro 显示器'}.get(original, original+' 显示器')
+            title = MONITOR_NAMES.get(original, original+' 显示器')
             rows.append(dict(key=port.name, kind='screen', seat=seat,
                 name=title, original=original, detail=card.name+'  ·  '+conn,
                 status='使用中' if enabled else '未启用', active=enabled, icon='screen',
