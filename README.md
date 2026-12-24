@@ -1,12 +1,12 @@
 # Seat Panel · 席位控制台
 
-面向 CachyOS 双席位主机的 PyQt6 桌面工具。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。每 2.5 秒刷新一次，无需打开输入设备。
+面向 CachyOS 双席位主机的 Qt Quick 桌面工具。界面采用 QML 和 KDE Kirigami，跟随桌面的配色、字体和图标主题。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。每 2.5 秒刷新一次，无需打开输入设备。
 
 ## 使用
 
 在应用菜单打开「席位控制台」，或运行 `seat-panel`。点击设备查看 USB 端口、驱动、节点及席位。手柄详情中的传输频率来自 USB 请求计数，不能用来推断实际按键。连接记录只保留本次打开期间的最近 150 项，短于刷新间隔的事件可能遗漏。
 
-顶部按钮切换全部八位堂 USB 设备。操作前请暂停游戏，切换会重新枚举在线设备的输入接口。Ruby 也可用桌面上的「八位堂手柄」快捷方式接管或归还。重启后默认归 Robin。显示器与其他外设仅展示状态。
+将八位堂设备行拖到另一席位，松开并确认即可切换全部八位堂 USB 设备。按 Esc、拖回原席位或取消确认均不会执行切换。窄窗口会纵向排列，可拖到顶部归属栏，也可直接用切换按钮。操作前请暂停游戏，切换会重新枚举在线设备的输入接口。Ruby 也可用桌面上的「八位堂手柄」快捷方式接管或归还。重启后默认归 Robin。显示器与其他外设仅展示状态。
 
 ## 本机配置
 
@@ -22,7 +22,7 @@
 
 ## 运行与安装
 
-依赖 Python 3、PyQt6（含 QtSvg）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
+依赖 Python 3、PyQt6、Qt Quick、Kirigami 6、KDE 桌面控件样式（Arch 包名为 `python-pyqt6 qt6-declarative kirigami qqc2-desktop-style breeze-icons`）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
 
 先以桌面用户运行检查和预览。
 
