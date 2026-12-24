@@ -308,8 +308,16 @@ class Backend(QObject):
         elif code == 3:
             text = '已撤回，恢复原分配'
         else:
-            text = '切换未完成，请检查连接记录与授权'
-            self.record(bytes(self.job.readAllStandardError()).decode(errors='replace')[-320:])
+            error = bytes(self.job.readAllStandardError()).decode(errors='replace').strip()
+            if 'pkexec must be setuid root' in error:
+                text = '当前环境无法启动授权，请从桌面应用菜单重新打开席位控制台'
+            elif code == 126:
+                text = '已取消授权，设备未切换'
+            elif code == 127:
+                text = '无法取得授权，请检查桌面认证代理'
+            else:
+                text = '切换未完成，请查看连接记录'
+            self.record(f"{self.moving['name']} → {NAMES[self.target]}（退出码 {code}） {error[-320:]}")
         self.record(text)
         self.job.deleteLater()
         self.job = None

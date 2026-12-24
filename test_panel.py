@@ -168,6 +168,15 @@ class TestPanel(unittest.TestCase):
             self.backend.done(3)
             self.assertFalse(self.backend.busy)
 
+    def test_restricted_launch(self):
+        with patch('panel.QProcess') as proc, patch.object(self.backend,'refresh'):
+            self.backend.transfer('keys','keys:abcd:2222:7',1)
+            proc.return_value.readAllStandardError.return_value = b'pkexec must be setuid root'
+            self.backend.done(127)
+            self.assertIn('桌面应用菜单', self.backend.history[0])
+            self.assertIn('Keyboard', self.backend.history[1])
+            self.assertFalse(self.backend.busy)
+
     def test_same_seat(self):
         dialog = self.window.findChild(QObject, 'confirm')
         self.drag('device-um', 'seat0')
