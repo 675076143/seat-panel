@@ -46,6 +46,7 @@ K.AbstractApplicationWindow {
             showPassiveNotification("切换进行中，请先保留或撤回")
         }
     }
+    SteamDialog { id: steamDialog; backend: win.backend }
     Connections {
         target: win.backend
         function onMessage(text) { win.showPassiveNotification(text,4500) }
@@ -220,6 +221,12 @@ K.AbstractApplicationWindow {
                 onVisibleChanged: if (!visible) clear()
             }
             ActionButton {
+                text: "Steam"
+                objectName: "steamButton"
+                onClicked: steamDialog.open()
+            }
+            ActionButton {
+                visible: !win.narrow
                 enabled: !win.backend?.reading && !win.backend?.busy
                 symbol: "refresh"; Accessible.name: "刷新"
                 onClicked: { win.backend.refresh(); win.backend.readBattery() }

@@ -49,6 +49,10 @@ class Backend(QObject):
         self.snapshot = {}
         self.stamp = ''
         self.job = None
+        self.steam = {}
+        self.steamJob = QProcess(self)
+        self.steamJob.finished.connect(self.steamDone)
+        self.steamJob.stateChanged.connect(lambda _: self.steamChanged.emit())
         self.readerJob = QProcess(self)
         self.readerJob.finished.connect(self.batteryDone)
         self.readerJob.errorOccurred.connect(lambda _: self.message.emit("无法运行电量查询"))
@@ -59,6 +63,32 @@ class Backend(QObject):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(2500)
         self.refresh()
+
+    steamChanged = pyqtSignal()
+
+    @pyqtProperty('QVariantMap', notify=steamChanged)
+    def steamState(self):
+        return self.steam
+
+    @pyqtProperty(bool, notify=steamChanged)
+    def steamBusy(self):
+        return self.steamJob.state() != QProcess.ProcessState.NotRunning
+
+    @pyqtSlot(str, str)
+    def steamAction(self, action, appid):
+        if not self.steamBusy:
+            self.steamJob.start('/usr/bin/python3', ['-I', str(ROOT/'steam_panel.py'), action, appid])
+
+    def steamDone(self, code, status):
+        try:
+            result = json.loads(bytes(self.steamJob.readAllStandardOutput()))
+        except ValueError:
+            result = {'error': 'Steam 检查失败，请核对共享工具安装状态'}
+        if 'error' in result:
+            self.steam['error'] = result['error']
+        else:
+            self.steam = result
+        self.steamChanged.emit()
 
     @pyqtProperty('QVariantMap', notify=changed)
     def state(self):
