@@ -6,9 +6,26 @@
 
 ## 使用
 
-在应用菜单打开「席位控制台」，或运行 `seat-panel`。点击设备查看 USB 端口、驱动、节点及席位。输入设备列表显示 USB 中断 IN 端点中最快的标称轮询频率，详情列出所有不同频率。实际输入回报率还受固件、无线链路和使用状态影响。实时 USB 请求数取自整台设备的 urbnum 差值，包含其他接口的流量。电量和充电状态来自 Linux power_supply，按最近的 USB 父设备匹配。驱动未提供数据时，详情显示「未上报」。连接记录只保留本次打开期间的最近 150 项，短于刷新间隔的事件可能遗漏。
+在应用菜单打开「席位控制台」，或运行 `seat-panel`。点击设备查看 USB 端口、驱动、节点及席位。输入设备列表显示 USB 中断 IN 端点中最快的标称轮询频率，详情列出所有不同频率。实际输入回报率还受固件、无线链路和使用状态影响。实时 USB 请求数取自整台设备的 urbnum 差值，包含其他接口的流量。电量和充电状态来自 Linux power_supply，按最近的 USB 父设备匹配。没有可用读数时，详情显示「未上报」。连接记录只保留本次打开期间的最近 150 项，短于刷新间隔的事件可能遗漏。
 
 拖动设备到另一侧席位并确认，或悬停后点击箭头。按 Esc、拖回原席位或取消确认都不会执行切换。窄窗口使用席位标签页，拖到底栏即可切换。选择「全部」查看集线器、USB 音频、蓝牙等设备。搜索支持名称、USB ID、端口和状态。
+
+### 无线电量
+
+点击「读电量」并通过 Polkit 授权，对两侧支持的设备发起一次查询。常规刷新只读系统电源信息和缓存。辅助程序不接收任意 HID 命令，不更改设备权限、驱动、配对或席位。使用厂商工具配置设备时请避开查询，以免争用同一报告通道。
+
+两席位共享本机只读快照 `/run/seat-panel-battery.json`。面板优先展示系统电量，再按端口、USB ID 和设备编号匹配快照。详情显示查询时间，15 分钟后过期。休眠、离线或固件不支持时可能无回复，可在设备活动时重新查询。
+
+| 设备 | USB ID | 本机验证 |
+|---|---|---|
+| 北通 BTP-KP40A XINPUT | 20bc:5127 | 已读到百分比 |
+| Razer Basilisk V3 Pro | 1532:00ab | 已读到百分比 |
+| 8BitDo UM 2 XInput | 2dc8:310b | 已接入查询，本机未返回有效值 |
+| ATK / VXE NK | 373b:1216 | 已接入查询，本机未返回有效值 |
+| Telink Wireless Gaming Keyboard | 320f:5088 | 已接入查询，本机未返回有效值 |
+| BY 2.4G 接收器 | 3554:fa09 | 已接入查询，本机未返回有效值 |
+
+协议依据来自 [Octans 的 KP40A 与 Ultimate 2 实现](https://github.com/s0ng1v/Octans/blob/b8bcede/engine/family_request.c)、[Battery 的 razer、atk_bitmouse、atk_keyboard、aula 和 eightbitdo 驱动](https://github.com/ahizechi/Battery/tree/fc95f7d/src/drivers)及 [Ultimate 2 协议文档](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux/blob/main/docs/PROTOCOL.md)。K20 GT（3837:60c6）不在查询范围，避免将其他迈从键盘的命令发给它。
 
 ### 切换范围
 

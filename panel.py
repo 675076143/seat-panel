@@ -45,6 +45,10 @@ class Backend(QObject):
         self.snapshot = {}
         self.stamp = ''
         self.job = None
+        self.readerJob = QProcess(self)
+        self.readerJob.finished.connect(self.batteryDone)
+        self.readerJob.errorOccurred.connect(lambda _: self.message.emit("无法运行电量查询"))
+        self.readerJob.stateChanged.connect(lambda _: self.pendingChanged.emit())
         self.worker = Reader(self)
         self.worker.result.connect(self.update_data)
         self.timer = QTimer(self)
@@ -67,6 +71,24 @@ class Backend(QObject):
     @pyqtProperty(str, notify=tick)
     def updated(self):
         return self.stamp
+
+    @pyqtProperty(bool, notify=pendingChanged)
+    def reading(self):
+        return self.readerJob.state() != QProcess.ProcessState.NotRunning
+
+    @pyqtSlot()
+    def readBattery(self):
+        if not self.busy and not self.reading:
+            self.readerJob.start('/usr/bin/pkexec', ['--disable-internal-agent',
+                                                      '/usr/local/libexec/seat-panel-battery'])
+
+    def batteryDone(self, code, status):
+        count = bytes(self.readerJob.readAllStandardOutput()).strip()
+        if code == 0 and count.isdigit():
+            self.message.emit(f'已读取 {int(count)} 台设备的电量')
+            self.refresh()
+        else:
+            self.message.emit('电量查询已取消或失败')
 
     @pyqtProperty(bool, notify=pendingChanged)
     def busy(self):

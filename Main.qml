@@ -36,8 +36,8 @@ K.AbstractApplicationWindow {
 
     title: "席位控制台"
     visible: true
-    width: Math.min(1150,Screen.desktopAvailableWidth*0.93)
-    height: Math.min(854,Screen.desktopAvailableHeight*0.91)
+    width: Math.min(1020,Screen.desktopAvailableWidth*0.93)
+    height: Math.min(710,Screen.desktopAvailableHeight*0.91)
     minimumWidth: 380
     minimumHeight: 490
     onClosing: event => {
@@ -165,30 +165,10 @@ K.AbstractApplicationWindow {
     Rectangle { anchors.fill: parent; color: win.base }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: win.narrow ? 12 : 24
-        spacing: win.narrow ? 10 : 16
+        anchors.margins: 12
+        spacing: 8
         RowLayout {
-            spacing: 12
-            Image { source: "seat-panel.svg"; sourceSize.width: 40; sourceSize.height: 40; visible: !win.narrow }
-            TextLine { text: "席位控制台"; font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
-            Rectangle {
-                visible: !win.narrow
-                implicitWidth: 7; implicitHeight: 7; radius: 4
-                color: win.backend?.updated.includes("失败") ? win.warning : win.positive
-            }
-            Caption { visible: !win.narrow; text: "自动刷新   " + (win.backend?.updated ?? "") }
-            ActionButton {
-                symbol: "refresh"; Accessible.name: "刷新"; tint: win.muted
-                onClicked: win.backend.refresh()
-                C.ToolTip.visible: hovered; C.ToolTip.text: "刷新"
-            }
-            ActionButton {
-                objectName: "history"; text: "连接记录"; symbol: "history"; framed: true
-                onClicked: win.inspect("", "连接记录 · 本次打开以来")
-            }
-        }
-        RowLayout {
-            spacing: 12
+            spacing: 6
             Rectangle {
                 id: filters
                 objectName: "filters"
@@ -196,7 +176,8 @@ K.AbstractApplicationWindow {
                 onCurrentIndexChanged: win.filterIndex = currentIndex
                 Layout.fillWidth: win.narrow
                 implicitHeight: 40
-                implicitWidth: 449
+                implicitWidth: 350
+                Layout.minimumWidth: 0
                 radius: 12
                 color: Qt.alpha(win.ink,0.06)
                 Row {
@@ -231,10 +212,30 @@ K.AbstractApplicationWindow {
             Item { Layout.fillWidth: true; visible: !win.narrow }
             K.SearchField {
                 visible: !win.narrow
-                Layout.preferredWidth: 244
-                placeholderText: "搜索设备、端口或 USB ID"
+                Layout.preferredWidth: 185
+                Layout.minimumWidth: 90
+                placeholderText: "搜索设备或 USB ID"
                 onTextChanged: win.search = text
                 onVisibleChanged: if (!visible) clear()
+            }
+            ActionButton {
+                visible: !win.narrow
+                text: win.backend?.reading ? "查询中…" : "读电量"
+                enabled: !win.backend?.reading && !win.backend?.busy
+                onClicked: win.backend.readBattery()
+                C.ToolTip.visible: hovered
+                C.ToolTip.text: "授权后查询一次无线设备，读数保留 15 分钟"
+            }
+            ActionButton {
+                visible: !win.narrow
+                symbol: "refresh"; Accessible.name: "刷新"
+                onClicked: win.backend.refresh()
+                C.ToolTip.visible: hovered; C.ToolTip.text: "上次刷新 " + (win.backend?.updated ?? "")
+            }
+            ActionButton {
+                objectName: "history"; symbol: "history"; Accessible.name: "连接记录"
+                onClicked: win.inspect("", "连接记录 · 本次打开以来")
+                C.ToolTip.visible: hovered; C.ToolTip.text: "连接记录"
             }
         }
         RowLayout {
@@ -270,7 +271,7 @@ K.AbstractApplicationWindow {
                     Layout.preferredWidth: 1
                     Layout.minimumWidth: 0
                     Layout.fillHeight: true
-                    radius: 20
+                    radius: 9
                     border.color: candidate ? tint : win.line
                     border.width: candidate ? 2 : 1
                     color: win.card
@@ -280,47 +281,26 @@ K.AbstractApplicationWindow {
                         spacing: 0
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: win.narrow ? 75 : 92
-                            topLeftRadius: 18
-                            topRightRadius: 18
-                            color: Qt.alpha(seat.tint,0.095)
-                            clip: true
-                            Repeater {
-                                model: 4
-                                Rectangle {
-                                    required property int index
-                                    width: 125 + 37*index
-                                    height: width
-                                    radius: width/2
-                                    x: parent.width - width/2 - 12
-                                    y: -width/2 + 5
-                                    border.color: Qt.alpha(seat.tint,0.12)
-                                    color: "transparent"
-                                }
+                            implicitHeight: 57
+                            color: "transparent"
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: win.line
                             }
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: win.narrow ? 12 : 20
-                                spacing: 13
-                                Rectangle {
-                                    implicitWidth: win.narrow ? 42 : 50
-                                    implicitHeight: implicitWidth
-                                    radius: 16
-                                    color: seat.tint
-                                    TextLine {
-                                        anchors.centerIn: parent
-                                        text: seat.index === 0 ? "Ro" : "Ru"
-                                        color: win.dark ? win.paper : "white"
-                                        font.bold: true
-                                        font.pixelSize: 18
-                                    }
-                                }
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 9
+                                Rectangle { implicitWidth: 3; implicitHeight: 28; radius: 2; color: seat.tint }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 3
                                     RowLayout {
                                         spacing: 9
-                                        TextLine { text: win.names[seat.index]; font.pixelSize: 21; font.bold: true }
+                                        TextLine { text: win.names[seat.index]; font.pixelSize: 17; font.bold: true }
                                         Caption { text: "seat"+seat.index; color: seat.tint }
                                     }
                                     Caption {
@@ -338,7 +318,7 @@ K.AbstractApplicationWindow {
                             id: list
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.margins: 7
+                            Layout.margins: 4
                             clip: true
                             model: seat.units
                             spacing: 2
@@ -359,7 +339,7 @@ K.AbstractApplicationWindow {
                                 readonly property bool movable: !win.backend?.busy
                                 objectName: "device-"+modelData.key
                                 width: list.width - (list.contentHeight > list.height ? 22 : 0)
-                                height: Math.max(61,labels.implicitHeight+16)
+                                height: Math.max(49,labels.implicitHeight+9)
                                 hoverEnabled: true
                                 Accessible.name: modelData.name+"  "+modelData.status
                                 onClicked: win.inspect(modelData.key,modelData.name)
@@ -371,36 +351,35 @@ K.AbstractApplicationWindow {
                                 }
                                 contentItem: RowLayout {
                                     spacing: win.narrow ? 8 : 12
-                                    Rectangle {
-                                        Layout.leftMargin: 8
-                                        implicitWidth: 38
-                                        implicitHeight: 38
-                                        radius: 12
-                                        color: Qt.alpha(seat.tint,0.095)
-                                        Glyph { anchors.centerIn: parent; kind: row.modelData.icon || row.modelData.kind; ink: seat.tint }
+                                    Glyph {
+                                        Layout.leftMargin: 10
+                                        implicitWidth: 21
+                                        kind: row.modelData.icon || row.modelData.kind
+                                        ink: win.muted
                                     }
                                     ColumnLayout {
                                         id: labels
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.preferredWidth: 1
-                                        spacing: 4
+                                        spacing: 1
                                         TextLine {
                                             Layout.fillWidth: true
                                             text: win.shortName(row.modelData)
-                                            font.weight: Font.DemiBold
+                                            font.weight: Font.Medium
                                         }
                                         Caption {
                                             Layout.fillWidth: true
-                                            readonly property string battery: win.charge[row.modelData.key] || ""
-                                            text: row.modelData.detail + (battery ? "  ·  电量 " + battery : "")
+                                            text: row.modelData.detail
                                         }
                                     }
-                                    Rectangle {
-                                        implicitWidth: 6; implicitHeight: 6; radius: 3
-                                        color: row.modelData.active ? win.positive : win.warning
+                                    Caption {
+                                        readonly property string battery: win.charge[row.modelData.key] || ""
+                                        text: battery || row.modelData.status
+                                        color: battery ? (parseInt(battery) <= 20 ? win.warning : win.positive)
+                                                       : row.modelData.active ? win.muted : win.warning
+                                        font.bold: !!battery
                                     }
-                                    Caption { text: row.modelData.status }
                                     Glyph {
                                         Layout.rightMargin: 10
                                         kind: row.displayOnly ? "screen" : "drag"
@@ -481,21 +460,27 @@ K.AbstractApplicationWindow {
         Rectangle {
             objectName: "banner"
             Layout.fillWidth: true
-            implicitHeight: 49
-            radius: 13
-            color: win.dragging && win.narrow ? Qt.alpha(win.accent,0.24) : win.card
-            border.color: win.line
+            implicitHeight: 36
+            radius: 6
+            color: win.dragging && win.narrow ? Qt.alpha(win.accent,0.24) : "transparent"
+            border.color: "transparent"
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 14
                 anchors.rightMargin: 8
                 spacing: 9
-                Glyph { kind: win.dragging ? "swap" : "drag"; ink: win.muted; implicitWidth: 18 }
+                ActionButton {
+                    visible: win.narrow && !win.dragging
+                    text: win.backend?.reading ? "查询中…" : "读电量"
+                    enabled: !win.backend?.reading && !win.backend?.busy
+                    onClicked: win.backend.readBattery()
+                }
+                Glyph { visible: !win.narrow || win.dragging; kind: win.dragging ? "swap" : "drag"; ink: win.muted; implicitWidth: 18 }
                 Caption {
                     Layout.fillWidth: true
                     text: win.backend?.busy ? "正在处理席位切换…" : win.dragging ?
                         (win.narrow ? "在此松开，切换给 "+win.names[win.other(win.moving)] : "拖到另一席位后松开   ·   Esc 取消") :
-                        win.narrow ? "拖到此处切换" : "拖动 USB 设备切换席位，单击查看详情"
+                        win.narrow ? "" : "拖动 USB 设备切换席位，单击查看详情"
                 }
                 ActionButton {
                     objectName: "transfer"

@@ -13,6 +13,7 @@ udevadm verify 72-z-8bitdo-seat.rules
 desktop-file-validate seat-panel.desktop
 install -d /usr/local/bin /usr/local/libexec
 install -m 755 switch/8bitdo-seat /usr/local/libexec/
+install -m 755 battery.py /usr/local/libexec/seat-panel-battery
 install -m 755 usb_move.py /usr/local/libexec/seat-panel-usb
 install -m 755 switch/8bitdo-switch /usr/local/bin/
 install -m 644 switch/8bitdo-seat@.service /etc/systemd/system/

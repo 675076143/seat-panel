@@ -2,6 +2,9 @@
 from collections import defaultdict
 from pathlib import Path
 import subprocess
+import json
+import os
+import time
 
 USB = Path('/sys/bus/usb/devices')
 DRM = Path('/sys/class/drm')
@@ -98,6 +101,17 @@ def polling(dev):
     return [f'{1000000/us:.6g} Hz' for us in sorted(intervals)]
 
 
+def vendor_levels(path=Path('/run/seat-panel-battery.json')):
+    try:
+        with path.open() as f:
+            stamp = os.fstat(f.fileno()).st_mtime
+            if not 0 <= time.time() - stamp < 900:
+                return {}, ''
+            return json.load(f), time.strftime('%H:%M', time.localtime(stamp))
+    except (OSError, ValueError):
+        return {}, ''
+
+
 def scan():
     usb = [p.resolve() for p in USB.glob('[0-9]*-*') if ':' not in p.name and (p/'idVendor').exists()]
     cards = [p.resolve() for p in DRM.glob('card[0-9]')]
@@ -122,6 +136,7 @@ def scan():
                 status='使用中' if enabled else '未启用', active=enabled, icon='screen',
                 more=str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
     power = batteries(usb)
+    levels, measured = vendor_levels()
     for dev in usb:
         if dev not in props:
             continue
@@ -155,6 +170,16 @@ def scan():
             status = '席位不一致' if um else '分接口分配'
         rates = polling(dev) if kind in ('pad', 'input') else []
         battery = ' / '.join(power[dev])
+        source = ''
+        devnum = read(dev/'devnum')
+        key = f"{dev.name}:{code}:{devnum}"
+        if not battery and key in levels:
+            source = '  ·  接收器 ' + measured
+            if levels[key] is not None:
+                pct, charging = levels[key]
+                battery = f'{pct}%' + (' 充电中' if charging and pct < 100 else '')
+            else:
+                source += ' 未返回有效读数'
         summary = ['USB '+dev.name]
         if rates:
             summary.append('标称 '+rates[0])
@@ -164,7 +189,7 @@ def scan():
                 '协商速率  '+read(dev/'speed')+' Mb/s', 'USB 归属  '+parent_seat,
                 '电源状态  '+read(dev/'power/runtime_status')]
         if kind in ('pad', 'input') or battery:
-            info.insert(2, '电量  '+(battery or '未上报'))
+            info.insert(2, '电量  '+(battery or '未上报')+source)
         if rates:
             info.insert(2, 'USB 标称轮询频率  '+' / '.join(rates)+'（非实测回报率）')
         for p in sorted(dev.glob(dev.name+':*')):
@@ -192,7 +217,7 @@ def scan():
         rows.append(dict(event=event.name if event else '', eventPath=event, key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
             detail='  ·  '.join(summary), battery=battery, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
-            more='\n'.join(info), number=read(dev/'devnum'), count=read(dev/'urbnum')))
+            more='\n'.join(info), number=devnum, count=read(dev/'urbnum')))
     rows.sort(key=lambda r: (('pad','screen','input','usb','hub').index(r['kind']),r['name']))
     for row in rows:
         if 'code' not in row:
