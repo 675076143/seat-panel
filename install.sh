@@ -13,12 +13,13 @@ udevadm verify 72-z-8bitdo-seat.rules
 desktop-file-validate seat-panel.desktop
 install -d /usr/local/bin /usr/local/libexec
 install -m 755 switch/8bitdo-seat /usr/local/libexec/
+install -m 755 usb_move.py /usr/local/libexec/seat-panel-usb
 install -m 755 switch/8bitdo-switch /usr/local/bin/
 install -m 644 switch/8bitdo-seat@.service /etc/systemd/system/
 install -m 644 switch/48-8bitdo-seat.rules /etc/polkit-1/rules.d/
 systemctl daemon-reload
 install -d /usr/local/lib/seat-panel /usr/local/share/applications /usr/local/share/icons/hicolor/scalable/apps
-install -m 644 panel.py devices.py Main.qml seat-panel.svg /usr/local/lib/seat-panel/
+install -m 644 panel.py devices.py Main.qml Glyph.qml seat-panel.svg /usr/local/lib/seat-panel/
 install -m 755 seat-panel /usr/local/bin/seat-panel
 install -m 644 seat-panel.svg /usr/local/share/icons/hicolor/scalable/apps/
 install -m 644 seat-panel.desktop /usr/local/share/applications/

@@ -86,7 +86,8 @@ def scan():
             enabled = read(port/'enabled') == 'enabled'
             rows.append(dict(key=port.name, kind='screen', seat=seat,
                 name=monitor_name(port) or conn, detail=card.name+'  ·  '+conn,
-                status='使用中' if enabled else '未启用', active=enabled, more=str(port)))
+                status='使用中' if enabled else '未启用', active=enabled, icon='screen',
+                more=str(port)+'\n显示输出由显卡管理，不能单独更改 logind 席位。'))
     for dev in usb:
         if dev not in props:
             continue
@@ -126,9 +127,32 @@ def scan():
             info.append(p.name+'    '+driver)
         for p in nodes:
             info.append('/dev/input/'+p.name+'    '+props.get(p,{}).get('ID_SEAT','seat0'))
-        rows.append(dict(key=dev.name, kind=kind, seat=seat, name=name,
+        types = {k for n in nodes for k,v in props.get(n,{}).items() if v == '1'}
+        classes = {read(f) for f in dev.glob(dev.name+':*/bInterfaceClass')}
+        icon = kind
+        if kind == 'input':
+            if 'mouse' in name.lower() or 'basilisk' in name.lower():
+                icon = 'mouse'
+            elif 'ID_INPUT_KEYBOARD' in types or 'K20 GT' in name:
+                icon = 'keyboard'
+            elif 'ID_INPUT_MOUSE' in types:
+                icon = 'mouse'
+        if kind == 'usb' and '01' in classes:
+            icon = 'audio'
+        if 'e0' in classes:
+            icon = 'radio'
+        rows.append(dict(key=dev.name, code=code, icon=icon, kind=kind, seat=seat, name=name,
             detail='USB '+dev.name+'  ·  '+code+extra, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=read(dev/'devnum'), count=read(dev/'urbnum')))
     rows.sort(key=lambda r: (('pad','screen','input','usb','hub').index(r['kind']),r['name']))
+    for row in rows:
+        if 'code' not in row:
+            continue
+        members = [r for r in rows if r is row or
+                   (row['kind']=='hub' and r['key'].startswith(row['key']+'.'))]
+        row['members'] = ','.join(sorted(f"{r['key']}:{r['code']}:{r['number']}" for r in members))
+        row['group'] = [r['name'] for r in members if r is not row]
+        if any(r.get('um') for r in members):
+            row['group'] += [r['name'] for r in rows if r.get('um') and r not in members]
     return dict(rows=rows, sessions=sessions(), owner=int(FLAG.exists()))

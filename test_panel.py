@@ -19,7 +19,14 @@ def inventory(owner=0):
         dict(key='um', name='八位堂', detail='USB 3-2.2', kind='pad', status='已识别',
              seat=f'seat{owner}', active=True, count='12', number='4', more='XInput', um=True),
         dict(key='bt', name='北通', detail='USB 3-2.6', kind='pad', status='已识别',
-             seat='seat0', active=True, count='15', number='5', more='XInput', um=False),
+             seat='seat0', active=True, count='15', number='5', more='XInput', um=False,
+             code='20bc:5127', members='bt:20bc:5127:5'),
+        dict(key='mouse', name='Mouse', detail='USB 1-2', kind='input', icon='mouse',
+             seat='seat1', active=True, status='已连接', number='6', more='usb', um=False,
+             code='1532:00ab',members='mouse:1532:00ab:6'),
+        dict(key='keys', name='Keyboard', detail='USB 8-2', kind='input', icon='keyboard',
+             seat='seat0', active=True, status='已连接', number='7', more='usb', um=False,
+             code='abcd:2222',members='keys:abcd:2222:7'),
     ])
 
 
@@ -118,10 +125,39 @@ class TestPanel(unittest.TestCase):
         self.assertIs(item, visual(self.window.contentItem(), 'device-um'))
         self.assertIn('USB 请求', self.backend.details('um'))
 
-    def test_no_transfer(self):
+    def test_keyboard_mouse_and_beitong_drags(self):
         dialog = self.window.findChild(QObject, 'confirm')
-        self.drag('device-bt', 'seat1')
-        self.assertFalse(dialog.property('visible'))
+        with patch('panel.QProcess') as proc:
+            for key, target in [('keys',1),('mouse',0),('bt',1)]:
+                self.drag('device-'+key, 'seat'+str(target))
+                self.assertTrue(dialog.property('visible'), key)
+                self.assertEqual(dialog.property('targetSeat'),target)
+                dialog.reject()
+                QTest.qWait(170)
+            proc.assert_not_called()
+
+    def test_usb_try_and_undo(self):
+        with patch('panel.QProcess') as proc, patch.object(self.backend,'refresh'):
+            self.backend.transfer('mouse','obsolete',0)
+            proc.assert_not_called()
+            self.backend.transfer('mouse','mouse:1532:00ab:6',0)
+            job=proc.return_value
+            job.start.assert_called_once_with('/usr/bin/pkexec',
+                ['--disable-internal-agent','/usr/local/libexec/seat-panel-usb','mouse',
+                 '1532:00ab','6','0','mouse:1532:00ab:6'])
+            job.canReadLine.side_effect=[True,False]
+            job.readLine.return_value=b'READY\n'
+            self.backend.output()
+            QTest.qWait(80)
+            dialog=self.window.findChild(QObject,'keep')
+            self.assertTrue(dialog.property('visible'))
+            dialog.reject()
+            job.write.assert_called_once_with(b'undo\n')
+            self.backend.done(3)
+            self.assertFalse(self.backend.busy)
+
+    def test_same_seat(self):
+        dialog = self.window.findChild(QObject, 'confirm')
         self.drag('device-um', 'seat0')
         self.assertFalse(dialog.property('visible'))
 
@@ -129,7 +165,7 @@ class TestPanel(unittest.TestCase):
         with patch('panel.FLAG') as flag, patch('panel.QProcess') as process:
             flag.exists.return_value = True
             with patch.object(self.backend, 'refresh'):
-                self.backend.transfer(1)
+                self.backend.transfer('um', '', 1)
             process.assert_not_called()
             flag.exists.return_value = False
             QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, pos=self.point('transfer'))

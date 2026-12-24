@@ -128,29 +128,72 @@ class Backend(QObject):
         self.stamp = time.strftime('%H:%M:%S')
         self.tick.emit()
 
-    @pyqtSlot(int)
-    def transfer(self, target):
+    trial = pyqtSignal(str)
+    settled = pyqtSignal()
+
+    @pyqtSlot(str, str, int)
+    def transfer(self, key, members, target):
         if self.busy or target not in (0, 1) or not self.snapshot:
             return
-        if target == self.snapshot['owner'] or target == int(FLAG.exists()):
-            self.message.emit('席位已更新，请检查当前归属')
+        row = self.old.get(key)
+        if key == '@8bitdo':
+            row = dict(name='八位堂 USB', um=True, seat='seat' + str(self.snapshot['owner']))
+        if (not row or row.get('members', '') != members or row['seat'] == f'seat{target}'
+                or (row.get('um') and target == int(FLAG.exists()))):
+            self.message.emit('设备或归属已变化，请刷新后重试')
             self.refresh()
             return
+        if row.get('um'):
+            program = '/usr/bin/systemctl'
+            args = ['start', f'8bitdo-seat@{NAMES[target].lower()}.service']
+        elif row.get('code') and members:
+            program = '/usr/bin/pkexec'
+            args = ['--disable-internal-agent', '/usr/local/libexec/seat-panel-usb',
+                    key, row['code'], row['number'], str(target), members]
+        else:
+            self.message.emit('显示输出由显卡管理，不能单独分席')
+            return
+        self.target = target
+        self.moving = row
+        self.awaiting = False
         job = self.job = QProcess(self)
         self.pendingChanged.emit()
-        job.finished.connect(lambda code, status: self.done(target, code == 0))
+        job.finished.connect(lambda code, status: self.done(code))
         job.errorOccurred.connect(
-            lambda err: self.done(target, False) if err == QProcess.ProcessError.FailedToStart else None)
-        job.start('/usr/bin/systemctl', ['start', f'8bitdo-seat@{NAMES[target].lower()}.service'])
+            lambda err: self.done(-1) if err == QProcess.ProcessError.FailedToStart else None)
+        job.readyReadStandardOutput.connect(self.output)
+        job.start(program, args)
 
-    def done(self, target, success):
-        ok = success and int(FLAG.exists()) == target
-        text = f'八位堂已分配给 {NAMES[target]}' if ok else '切换未完成，请检查会话授权和设备状态'
+    def output(self):
+        while self.job and self.job.canReadLine():
+            if bytes(self.job.readLine()).strip() == b'READY' and not self.moving.get('um'):
+                self.awaiting = True
+                self.trial.emit(self.moving['name'])
+                self.refresh()
+
+    @pyqtSlot(bool)
+    def decide(self, keep):
+        if self.job and self.awaiting:
+            self.awaiting = False
+            self.job.write(b'keep\n' if keep else b'undo\n')
+            self.job.closeWriteChannel()
+
+    def done(self, code):
+        if not self.job:
+            return
+        ok = code == 0 and (not self.moving.get('um') or int(FLAG.exists()) == self.target)
+        if ok:
+            text = f"{self.moving['name']} 已分配给 {NAMES[self.target]}"
+        elif code == 3:
+            text = '已撤回，恢复原分配'
+        else:
+            text = '切换未完成，请检查连接记录与授权'
+            self.record(bytes(self.job.readAllStandardError()).decode(errors='replace')[-320:])
         self.record(text)
-        if not ok:
-            self.record(bytes(self.job.readAllStandardError()).decode(errors='replace')[:240])
         self.job.deleteLater()
         self.job = None
+        self.awaiting = False
+        self.settled.emit()
         self.pendingChanged.emit()
         self.message.emit(text)
         self.refresh()
