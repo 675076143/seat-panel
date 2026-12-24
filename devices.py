@@ -27,7 +27,9 @@ USB_NAMES = {
 
 
 def display_name(code, product, port=''):
-    # The CX receiver ID is shared by many keyboards. Only this port was verified.
+    # These receiver IDs are shared across models. Match the local ports too.
+    if (port, code) == ('8-5.2', '320f:5088'):
+        return 'VGN V98 Pro 无线键盘'
     if (port, code) == ('8-5.4', '3554:fa09'):
         return '珂芝 K75 V2 无线键盘'
 

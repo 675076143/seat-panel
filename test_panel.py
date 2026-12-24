@@ -50,6 +50,8 @@ class TestPanel(unittest.TestCase):
         self.assertEqual(display_name('1234:5678', 'Example'), 'Example')
 
     def test_keyboard_port(self):
+        self.assertIn('V98 Pro', display_name('320f:5088', 'Wireless Gaming Keyboard', '8-5.2'))
+        self.assertNotIn('V98', display_name('320f:5088', 'Wireless Gaming Keyboard', '8-5.4'))
         self.assertIn('K75 V2', display_name('3554:fa09', '2.4G Wireless Receiver', '8-5.4'))
         self.assertNotIn('K75', display_name('3554:fa09', '2.4G Wireless Receiver', '8-5.2'))
         self.assertNotIn('K75', display_name('320f:5088', 'Wireless Gaming Keyboard', '8-5.4'))
