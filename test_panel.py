@@ -177,6 +177,15 @@ class TestPanel(unittest.TestCase):
             self.assertIn('Keyboard', self.backend.history[1])
             self.assertFalse(self.backend.busy)
 
+    def test_monitor_lifetime(self):
+        dialog = self.window.findChild(QObject, "manageDialog")
+        dialog.showPage(4)
+        QTest.qWait(350)
+        self.assertTrue(self.backend.perfTimer.isActive())
+        dialog.close()
+        QTest.qWait(450)
+        self.assertFalse(self.backend.perfTimer.isActive())
+
     def test_same_seat(self):
         dialog = self.window.findChild(QObject, 'confirm')
         self.drag('device-um', 'seat0')

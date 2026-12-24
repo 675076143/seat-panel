@@ -7,16 +7,19 @@ import org.kde.kirigami as K
 C.Dialog {
     id: view
     required property var backend
+    required property bool observing
+    readonly property bool sampling: observing && visible && section === 4
+    onSamplingChanged: backend?.monitoring(sampling)
     signal steamRequested()
     objectName: "manageDialog"
     property int section: 0
-    readonly property string page: ["audio", "display", "sessions", "health"][section]
+    readonly property string page: ["audio", "display", "sessions", "health", "performance"][section]
     readonly property var state: backend?.desk.page === page ? backend.desk : ({})
     readonly property bool busy: backend?.deskBusy ?? false
     readonly property var outputs: state.outputs || []
     readonly property var problems: (state.rows || []).filter(r => !r.ok)
     property bool changing: false
-    function request(action="scan", key="", value="") { backend.manage(page, action, key, value) }
+    function request(action="scan", key="", value="") { if (section !== 4) backend.manage(page, action, key, value) }
     function showPage(index) {
         if (busy) { open(); return }
         section = index
@@ -36,7 +39,7 @@ C.Dialog {
     closePolicy: changing ? C.Popup.NoAutoClose : C.Popup.CloseOnEscape
     footer: C.DialogButtonBox {
         C.Button {
-            visible: view.section !== 3
+            visible: view.section < 3
             enabled: !view.busy
             text: ["音频设置","显示设置","锁屏设置",""][view.section]
             C.DialogButtonBox.buttonRole: C.DialogButtonBox.ActionRole
@@ -72,7 +75,7 @@ C.Dialog {
                 enabled: !view.busy
                 currentIndex: view.section
                 Repeater {
-                    model: ["音频", "显示", "会话", "诊断"]
+                    model: ["音频", "显示", "会话", "诊断", "性能"]
                     C.TabButton {
                         required property int index
                         required property string modelData
@@ -82,6 +85,7 @@ C.Dialog {
                 }
             }
             C.ToolButton {
+                visible: view.section !== 4
                 icon.name: "view-refresh"
                 Accessible.name: "重新检查"
                 enabled: !view.busy
@@ -91,7 +95,8 @@ C.Dialog {
         Hint {
             text: ["当前桌面的音频输出与应用路由", "仅调整当前桌面已启用的屏幕，15 秒内未确认会自动恢复",
                    "双席位用户资源 · CPU 每个逻辑核心计 100% · 仅可锁定本人桌面",
-                   "当前用户服务与系统共享任务 · " + view.problems.length + " 项需关注"][view.section]
+                   "当前用户服务与系统共享任务 · " + view.problems.length + " 项需关注",
+                   "每 2 秒采样 · CPU 按整机计算 · 显卡为全卡负载，与输出席位无关"][view.section]
         }
         C.ProgressBar { Layout.fillWidth: true; visible: view.busy; indeterminate: visible }
         Label {
@@ -112,6 +117,32 @@ C.Dialog {
                 Label {
                     visible: !view.busy && !view.state.error && view.section < 2 && !view.outputs.length
                     text: "没有可用输出，请打开诊断检查服务。"
+                }
+                Repeater {
+                    model: view.sampling ? (view.backend?.metrics || []) : []
+                    ColumnLayout {
+                        id: stat
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 4
+                        RowLayout {
+                            Label { text: stat.modelData.title; font.bold: true }
+                            C.Label { text: stat.modelData.value < 0 ? "—" : stat.modelData.value.toFixed(1) + "%" }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 4
+                            radius: 2
+                            color: Qt.alpha(K.Theme.textColor, 0.1)
+                            Rectangle {
+                                height: parent.height
+                                radius: 2
+                                width: parent.width * Math.min(1,Math.max(0,stat.modelData.value/100))
+                                color: stat.modelData.value > 90 ? K.Theme.neutralTextColor : K.Theme.highlightColor
+                            }
+                        }
+                        Hint { text: stat.modelData.detail }
+                    }
                 }
                 Repeater {
                     model: view.page === "audio" ? view.outputs : []

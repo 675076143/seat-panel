@@ -6,7 +6,7 @@ for user in robin Ruby; do
     id "$user" >/dev/null
     test -d "$(runuser -u "$user" -- xdg-user-dir DESKTOP)"
 done
-/usr/bin/python3 -I -c 'from PyQt6 import QtWidgets, QtQml, QtQuick, QtQuickControls2'
+/usr/bin/python3 -I -c 'from PyQt6 import QtWidgets, QtQml, QtQuick, QtQuickControls2, QtDBus; import psutil'
 test -r /usr/lib/qt6/qml/org/kde/kirigami/qmldir || { echo "请安装 kirigami" >&2; exit 1; }
 desktop-file-validate switch/8bitdo-seat.desktop
 udevadm verify 72-z-8bitdo-seat.rules
@@ -20,7 +20,7 @@ install -m 644 switch/8bitdo-seat@.service /etc/systemd/system/
 install -m 644 switch/48-8bitdo-seat.rules /etc/polkit-1/rules.d/
 systemctl daemon-reload
 install -d /usr/local/lib/seat-panel /usr/local/share/applications /usr/local/share/icons/hicolor/scalable/apps
-install -m 644 panel.py devices.py steam_panel.py SteamDialog.qml management.py ManageDialog.qml Main.qml Glyph.qml seat-panel.svg /usr/local/lib/seat-panel/
+install -m 644 panel.py devices.py events.py performance.py steam_panel.py SteamDialog.qml management.py ManageDialog.qml Main.qml Glyph.qml seat-panel.svg /usr/local/lib/seat-panel/
 install -m 755 seat-panel /usr/local/bin/seat-panel
 install -m 644 seat-panel.svg /usr/local/share/icons/hicolor/scalable/apps/
 install -m 644 seat-panel.desktop /usr/local/share/applications/

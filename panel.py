@@ -14,6 +14,8 @@ from PyQt6.QtQml import QQmlApplicationEngine
 # KDE's desktop Qt Quick Controls style needs QApplication for native style metrics.
 from PyQt6.QtWidgets import QApplication
 
+from events import Events
+from performance import Sampler
 from devices import FLAG, NAMES, scan
 
 ROOT = Path(__file__).resolve().parent
@@ -49,6 +51,7 @@ class Backend(QObject):
         self.snapshot = {}
         self.stamp = ''
         self.job = None
+        self.stopped = False
         self.desktopData = {}
         self.modePending = False
         self.desktopJob = QProcess(self)
@@ -67,7 +70,48 @@ class Backend(QObject):
         self.worker.result.connect(self.update_data)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(2500)
+        self.samples = []
+        self.sampler = Sampler(self)
+        self.sampler.sampled.connect(self.sampled)
+        self.perfTimer = QTimer(self)
+        self.perfTimer.timeout.connect(self.sample)
+        self.events = Events(self)
+        self.timer.start(60000 if self.events.sock else 10000)
+        self.refresh()
+
+    perfChanged = pyqtSignal()
+
+    @pyqtProperty('QVariantList', notify=perfChanged)
+    def metrics(self):
+        return self.samples
+
+    def sampled(self, rows):
+        self.samples = rows
+        self.perfChanged.emit()
+
+    def sample(self):
+        if not self.sampler.isRunning():
+            self.sampler.start()
+
+    @pyqtSlot(bool)
+    def monitoring(self, active):
+        if active:
+            self.sample()
+            self.perfTimer.start(2000)
+        else:
+            self.perfTimer.stop()
+
+    @pyqtSlot(bool, bool)
+    def visibility(self, shown, details):
+        if self.stopped:
+            return
+        self.events.enabled = shown
+        if not shown:
+            self.timer.stop()
+            self.events.delay.stop()
+            self.perfTimer.stop()
+            return
+        self.timer.start(2500 if details else 60000 if self.events.sock else 10000)
         self.refresh()
 
     deskChanged = pyqtSignal()
@@ -203,7 +247,7 @@ class Backend(QObject):
 
     @pyqtSlot()
     def refresh(self):
-        if not self.worker.isRunning():
+        if not self.stopped and not self.worker.isRunning():
             self.worker.start()
 
     measured = pyqtSignal(str)
@@ -271,11 +315,19 @@ class Backend(QObject):
             self.meter = None
 
     def stop(self):
+        self.stopped = True
         if self.modePending:
             self.chooseMode(False)
             self.desktopJob.waitForFinished(30000)
         self.cancelMeter()
         self.timer.stop()
+        self.events.enabled = False
+        self.events.delay.stop()
+        if self.events.sock:
+            self.events.watcher.setEnabled(False)
+            self.events.sock.close()
+        self.perfTimer.stop()
+        self.sampler.wait()
         self.worker.wait()
 
     @pyqtSlot(str, result=str)
@@ -445,7 +497,7 @@ if __name__ == '__main__':
     app.aboutToQuit.connect(backend.stop)
     engine = load_ui(backend)
     batteryTimer = QTimer(backend)
-    batteryTimer.timeout.connect(backend.readBattery)
+    batteryTimer.timeout.connect(lambda: backend.readBattery() if backend.events.enabled else None)
     batteryTimer.start(600_000)
     backend.readBattery()
     sys.exit(app.exec())

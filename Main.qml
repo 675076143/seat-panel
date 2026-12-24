@@ -34,6 +34,8 @@ K.AbstractApplicationWindow {
     readonly property var selected: shown.find(r=>r.um) ||
         ({name:"八位堂 USB",key:"@8bitdo",seat:"seat"+owner,um:true})
 
+    readonly property bool observing: visible && visibility !== Window.Minimized
+    onObservingChanged: backend?.visibility(observing, info.visible)
     title: "席位控制台"
     visible: true
     width: Math.min(1020,Screen.desktopAvailableWidth*0.93)
@@ -49,6 +51,7 @@ K.AbstractApplicationWindow {
     ManageDialog {
         id: manageDialog
         backend: win.backend
+        observing: win.observing
         onSteamRequested: { close(); steamDialog.open() }
     }
     SteamDialog { id: steamDialog; backend: win.backend }
@@ -237,6 +240,7 @@ K.AbstractApplicationWindow {
                     C.MenuItem { text: "音频管理"; icon.name: "audio-volume-high"; onTriggered: manageDialog.showPage(0) }
                     C.MenuItem { text: "显示管理"; icon.name: "video-display"; onTriggered: manageDialog.showPage(1) }
                     C.MenuItem { text: "会话管理"; icon.name: "system-users"; onTriggered: manageDialog.showPage(2) }
+                    C.MenuItem { text: "性能监测"; icon.name: "utilities-system-monitor"; onTriggered: manageDialog.showPage(4) }
                     C.MenuItem { text: "故障诊断"; icon.name: "tools-report-bug"; onTriggered: manageDialog.showPage(3) }
                 }
             }
@@ -634,6 +638,7 @@ K.AbstractApplicationWindow {
         height: Math.min(win.height-50,470)
         modal: true
         title: "设备详情"
+        onVisibleChanged: win.backend?.visibility(win.observing, visible)
         onClosed: win.backend?.cancelMeter()
         header: ColumnLayout {
             C.Label {

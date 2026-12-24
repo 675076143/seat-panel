@@ -1,6 +1,6 @@
 # Seat Panel · 席位控制台
 
-面向 CachyOS 双席位主机的 Qt Quick 桌面工具。界面采用 QML 和 KDE Kirigami，跟随桌面的配色、字体和图标主题。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。每 2.5 秒刷新一次，常规刷新无需打开输入设备。
+面向 CachyOS 双席位主机的 Qt Quick 桌面工具。界面采用 QML 和 KDE Kirigami，跟随桌面的配色、字体和图标主题。通过 logind、udev 和 sysfs 展示 Robin 与 Ruby 的会话、显示器、USB 设备和游戏手柄。设备变化时自动刷新，每分钟核对一次，事件监听不可用时每 10 秒核对一次。打开设备详情时每 2.5 秒刷新一次，常规刷新无需打开输入设备。
 
 在所属席位打开鼠标或手柄详情，点击「测速」后持续移动 5 秒。面板以非独占方式统计 evdev SYN_REPORT 帧数，只保留计数。结果包含静止时间，重复状态可能被内核过滤。关闭详情即停止，键盘节点不参与测速。
 
@@ -14,6 +14,7 @@
 
 打开「管理」选择功能。页面按需读取数据，点击刷新图标重新检查。所有桌面操作都使用启动面板的用户身份。要控制 Ruby 的音频或显示，请在 Ruby 桌面打开面板。
 
+- **性能监测** 仅在该页可见时每 2 秒读取 CPU、内存、显卡、用户资源和高占用进程。CPU 百分比按整机计算，首轮采样后才能计算增量。显卡负载为全局数据，显示器的连接位置无法证明游戏使用哪张卡渲染。
 - **音频** 使用 PipeWire 的 PulseAudio 接口查看输出、设置默认设备、静音、调整音量或把某个播放流移到指定输出。默认输出和正在播放的应用可分别调整。
 - **显示** 使用 Plasma 的 KScreen 查看分辨率、刷新率、缩放和 HDR。只允许在当前桌面已启用的接口上试用系统列出的模式。15 秒未确认、拒绝或确认管道关闭时，辅助程序会请求恢复原模式。拔线、桌面崩溃或辅助程序被强制终止可能使恢复失败。其他调整可进入 KDE 显示设置。
 - **会话** 查看两个席位的登录状态、锁定状态、登录时间和用户级 cgroup 用量。CPU 是短时采样，每个逻辑核心计 100%。仅允许锁定本人活动桌面。
@@ -76,7 +77,7 @@
 
 ## 运行与安装
 
-依赖 Python 3、PyQt6、Qt Quick、Kirigami 6、KDE 桌面控件样式（Arch 包名为 `python-evdev python-pyqt6 qt6-declarative kirigami qqc2-desktop-style breeze-icons`）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
+依赖 Python 3、PyQt6、Qt Quick、Kirigami 6、KDE 桌面控件样式（Arch 包名为 `python-psutil python-evdev python-pyqt6 qt6-declarative kirigami qqc2-desktop-style breeze-icons`）、systemd、udev、Polkit、util-linux、desktop-file-utils、xdg-user-dirs、kdialog 和 libnotify。图形会话需要可用的 Polkit 认证代理。
 
 先以桌面用户运行检查和预览。
 
