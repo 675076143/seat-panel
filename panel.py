@@ -1,4 +1,5 @@
 """Logind inventory and seat transfer bridge for the Kirigami window."""
+import json
 import subprocess
 import sys
 import time
@@ -21,9 +22,11 @@ ROOT = Path(__file__).resolve().parent
 class Reader(QThread):
     result = pyqtSignal(object)
 
+    local_levels = (0, {})
+
     def run(self):
         try:
-            self.result.emit(scan())
+            self.result.emit(scan(self.local_levels))
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             self.result.emit(str(error))
 
@@ -37,6 +40,7 @@ class Backend(QObject):
     def __init__(self):
         super().__init__()
         self.old = {}
+        self.lastCharge = {}
         self.meter = self.watcher = None
         self.deadline = QTimer(self)
         self.deadline.setSingleShot(True)
@@ -79,16 +83,24 @@ class Backend(QObject):
     @pyqtSlot()
     def readBattery(self):
         if not self.busy and not self.reading:
+            self.readerJob.start('/usr/local/libexec/seat-panel-battery', [])
+
+    @pyqtSlot()
+    def readRestricted(self):
+        if not self.busy and not self.reading:
             self.readerJob.start('/usr/bin/pkexec', ['--disable-internal-agent',
                                                       '/usr/local/libexec/seat-panel-battery'])
 
     def batteryDone(self, code, status):
-        count = bytes(self.readerJob.readAllStandardOutput()).strip()
-        if code == 0 and count.isdigit():
-            self.message.emit(f'已读取 {int(count)} 台设备的电量')
-            self.refresh()
+        raw = bytes(self.readerJob.readAllStandardOutput())
+        if code:
+            self.message.emit('电量刷新未完成，保留有效期内的读数')
         else:
-            self.message.emit('电量查询已取消或失败')
+            try:
+                self.worker.local_levels = (time.time(), json.loads(raw))
+            except ValueError:
+                self.message.emit('无法解析电量读数')
+        self.refresh()
 
     @pyqtProperty(bool, notify=pendingChanged)
     def busy(self):
@@ -190,6 +202,17 @@ class Backend(QObject):
         for row in snap['rows']:
             key = row['key']
             prev = self.old.get(key)
+            if prev is None or prev.get('members') != row.get('members'):
+                self.lastCharge.pop(key, None)
+            if row.get('battery'):
+                self.lastCharge[key] = (row['battery'], now, time.strftime('%H:%M'))
+            elif key in self.lastCharge:
+                value, seen, stamp = self.lastCharge[key]
+                if now - seen < 900:
+                    row['battery'] = '上次 ' + value.split()[0]
+                    row['more'] += f'\n上次看到电量  {value}（{stamp}）'
+                else:
+                    del self.lastCharge[key]
             current[key] = row
             row['time'] = now
             if prev is None:
@@ -206,6 +229,7 @@ class Backend(QObject):
                 if row['kind'] == 'pad' and row['active']:
                     row['status'] = '传输中' if rate > 0 else '已识别'
         for key in self.old.keys() - current.keys():
+            self.lastCharge.pop(key, None)
             self.record(f"{key}  {self.old[key]['name']}  断开")
         if not self.snapshot:
             self.record('开始监测本次会话')
@@ -314,4 +338,8 @@ if __name__ == '__main__':
     backend = Backend()
     app.aboutToQuit.connect(backend.stop)
     engine = load_ui(backend)
+    batteryTimer = QTimer(backend)
+    batteryTimer.timeout.connect(backend.readBattery)
+    batteryTimer.start(600_000)
+    backend.readBattery()
     sys.exit(app.exec())

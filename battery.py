@@ -154,4 +154,4 @@ if __name__ == '__main__':
             json.dump(values, f)
             os.fchmod(f.fileno(), 0o644)
         os.replace(f.name, '/run/seat-panel-battery.json')
-    print(sum(v is not None for v in values.values()))
+    print(json.dumps(values))

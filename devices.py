@@ -106,13 +106,13 @@ def vendor_levels(path=Path('/run/seat-panel-battery.json')):
         with path.open() as f:
             stamp = os.fstat(f.fileno()).st_mtime
             if not 0 <= time.time() - stamp < 900:
-                return {}, ''
-            return json.load(f), time.strftime('%H:%M', time.localtime(stamp))
+                return {}, 0
+            return json.load(f), stamp
     except (OSError, ValueError):
-        return {}, ''
+        return {}, 0
 
 
-def scan():
+def scan(local_levels=(0, {})):
     usb = [p.resolve() for p in USB.glob('[0-9]*-*') if ':' not in p.name and (p/'idVendor').exists()]
     cards = [p.resolve() for p in DRM.glob('card[0-9]')]
     inputs = [p.resolve() for glob in ('event*', 'js*') for p in INPUT.glob(glob)]
@@ -173,10 +173,13 @@ def scan():
         source = ''
         devnum = read(dev/'devnum')
         key = f"{dev.name}:{code}:{devnum}"
-        if not battery and key in levels:
-            source = '  ·  接收器 ' + measured
-            if levels[key] is not None:
-                pct, charging = levels[key]
+        stamp, local = local_levels
+        use_local = stamp >= measured and time.time() - stamp < 900 and key in local
+        values = local if use_local else levels
+        if not battery and key in values:
+            source = '  ·  接收器 ' + time.strftime('%H:%M', time.localtime(stamp if use_local else measured))
+            if values[key] is not None:
+                pct, charging = values[key]
                 battery = f'{pct}%' + (' 充电中' if charging and pct < 100 else '')
             else:
                 source += ' 未返回有效读数'

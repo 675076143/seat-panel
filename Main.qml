@@ -219,18 +219,10 @@ K.AbstractApplicationWindow {
                 onVisibleChanged: if (!visible) clear()
             }
             ActionButton {
-                visible: !win.narrow
-                text: win.backend?.reading ? "查询中…" : "读电量"
                 enabled: !win.backend?.reading && !win.backend?.busy
-                onClicked: win.backend.readBattery()
-                C.ToolTip.visible: hovered
-                C.ToolTip.text: "授权后查询一次无线设备，读数保留 15 分钟"
-            }
-            ActionButton {
-                visible: !win.narrow
                 symbol: "refresh"; Accessible.name: "刷新"
-                onClicked: win.backend.refresh()
-                C.ToolTip.visible: hovered; C.ToolTip.text: "上次刷新 " + (win.backend?.updated ?? "")
+                onClicked: { win.backend.refresh(); win.backend.readBattery() }
+                C.ToolTip.visible: hovered; C.ToolTip.text: "刷新设备与电量 · 上次扫描 " + (win.backend?.updated ?? "")
             }
             ActionButton {
                 objectName: "history"; symbol: "history"; Accessible.name: "连接记录"
@@ -373,12 +365,33 @@ K.AbstractApplicationWindow {
                                             text: row.modelData.detail
                                         }
                                     }
-                                    Caption {
+                                    RowLayout {
+                                        id: power
                                         readonly property string battery: win.charge[row.modelData.key] || ""
-                                        text: battery || row.modelData.status
-                                        color: battery ? (parseInt(battery) <= 20 ? win.warning : win.positive)
-                                                       : row.modelData.active ? win.muted : win.warning
-                                        font.bold: !!battery
+                                        readonly property bool stale: battery.startsWith("上次 ")
+                                        readonly property int level: parseInt(battery.replace("上次 ", "")) || 0
+                                        readonly property color tint: stale ? win.muted : level <= 20 ? win.warning : win.positive
+                                        spacing: 6
+                                        Rectangle {
+                                            visible: power.battery.includes("%")
+                                            implicitWidth: 22
+                                            implicitHeight: 12
+                                            radius: 3
+                                            color: "transparent"
+                                            border.color: power.tint
+                                            Rectangle {
+                                                x: 2; y: 2; radius: 1
+                                                height: 8; width: Math.round(18 * power.level / 100)
+                                                color: power.tint
+                                            }
+                                            Rectangle { x: 22; y: 4; width: 2; height: 4; color: power.tint }
+                                        }
+                                        Caption {
+                                            text: power.battery || row.modelData.status
+                                            color: power.battery ? power.tint : row.modelData.active ? win.muted : win.warning
+                                            font.bold: !!power.battery && !power.stale
+                                            Accessible.name: power.battery ? "电量 " + power.battery : text
+                                        }
                                     }
                                     Glyph {
                                         Layout.rightMargin: 10
@@ -469,12 +482,6 @@ K.AbstractApplicationWindow {
                 anchors.leftMargin: 14
                 anchors.rightMargin: 8
                 spacing: 9
-                ActionButton {
-                    visible: win.narrow && !win.dragging
-                    text: win.backend?.reading ? "查询中…" : "读电量"
-                    enabled: !win.backend?.reading && !win.backend?.busy
-                    onClicked: win.backend.readBattery()
-                }
                 Glyph { visible: !win.narrow || win.dragging; kind: win.dragging ? "swap" : "drag"; ink: win.muted; implicitWidth: 18 }
                 Caption {
                     Layout.fillWidth: true
@@ -631,6 +638,13 @@ K.AbstractApplicationWindow {
             }
         }
         footer: C.DialogButtonBox {
+            C.Button {
+                visible: ["20bc:5127","373b:1216","320f:5088","3554:fa09","1532:00ab","2dc8:310b"].includes(info.device?.code)
+                enabled: !win.backend?.reading && !win.backend?.busy
+                text: "授权查电量"
+                C.DialogButtonBox.buttonRole: C.DialogButtonBox.ActionRole
+                onClicked: win.backend.readRestricted()
+            }
             C.Button {
                 visible: !!info.device && info.device.kind !== "screen"
                 enabled: !win.backend?.busy

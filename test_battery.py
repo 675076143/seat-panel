@@ -53,4 +53,4 @@ class BatteryTest(unittest.TestCase):
             path.write_text('{"port:vid:pid:1": [16, false]}')
             self.assertEqual(vendor_levels(path)[0]['port:vid:pid:1'], [16, False])
             os.utime(path, (1, 1))
-            self.assertEqual(vendor_levels(path), ({}, ''))
+            self.assertEqual(vendor_levels(path), ({}, 0))
