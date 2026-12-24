@@ -142,6 +142,40 @@ def vendor_levels(path=Path('/run/seat-panel-battery.json')):
         return {}, 0
 
 
+def paired_headsets(rows, root=Path('/sys/class/bluetooth')):
+    adapters = {r['key']: r['seat'] for r in rows if r.get('icon') == 'radio'}
+    if not adapters:
+        return []
+    try:
+        raw = query('busctl', '--system', '--json=short', 'call', 'org.bluez', '/',
+                    'org.freedesktop.DBus.ObjectManager', 'GetManagedObjects')
+        objects = json.loads(raw)['data'][0]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
+        return []
+    result = []
+    for path, interfaces in objects.items():
+        props = {k: v['data'] for k, v in interfaces.get('org.bluez.Device1', {}).items()}
+        if not props.get('Paired') or props.get('Icon') not in ('audio-headset', 'audio-headphones'):
+            continue
+        adapter = Path(props['Adapter']).name
+        port = next((p.name for p in (root/adapter).resolve().parents if p.name in adapters), None)
+        if not port:
+            continue
+        original = props.get('Name') or props.get('Alias') or '蓝牙耳机'
+        name = 'Bose QC Ultra 头戴式耳机' if original == 'Bose QC Ultra Headphones' else original
+        connected = props.get('Connected', False)
+        level = interfaces.get('org.bluez.Battery1', {}).get('Percentage', {}).get('data')
+        battery = f'{level}%' if connected and isinstance(level, int) and 0 <= level <= 100 else ''
+        status = '已连接' if connected else '已配对 · 未连接'
+        detail = f'蓝牙  ·  {adapter}  ·  USB {port}'
+        more = (f'原始名称  {original}\n{detail}\n电量  {battery or "未上报"}\n'
+                '按蓝牙适配器归属显示。实际播放设备请在系统声音设置中查看。')
+        result.append(dict(key=f'bt-{hash(path):x}', kind='headset', icon='audio', seat=adapters[port],
+                           name=name, original=original, status=status, active=connected,
+                           battery=battery, detail=detail, more=more))
+    return result
+
+
 def scan(local_levels=(0, {})):
     usb = [p.resolve() for p in USB.glob('[0-9]*-*') if ':' not in p.name and (p/'idVendor').exists()]
     cards = [p.resolve() for p in DRM.glob('card[0-9]')]
@@ -260,7 +294,8 @@ def scan(local_levels=(0, {})):
             detail='  ·  '.join(summary), battery=battery, status=status,
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=devnum, count=read(dev/'urbnum')))
-    rows.sort(key=lambda r: (('pad','screen','hdmi_audio','input','usb','hub').index(r['kind']),r['name']))
+    rows.extend(paired_headsets(rows))
+    rows.sort(key=lambda r: (('pad','screen','hdmi_audio','headset','input','usb','hub').index(r['kind']),r['name']))
     for row in rows:
         if 'code' not in row:
             continue

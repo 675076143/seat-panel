@@ -54,3 +54,26 @@ class BatteryTest(unittest.TestCase):
             self.assertEqual(vendor_levels(path)[0]['port:vid:pid:1'], [16, False])
             os.utime(path, (1, 1))
             self.assertEqual(vendor_levels(path), ({}, 0))
+
+
+class HeadsetTest(unittest.TestCase):
+    def test_headset(self):
+        import json
+        from devices import paired_headsets
+        with TemporaryDirectory() as root:
+            base = Path(root)
+            (base/'hci0').symlink_to(base/'8-7'/'bluetooth'/'hci0')
+            rows = [dict(key='8-7', seat='seat1', icon='radio')]
+            props = dict(Name='Bose QC Ultra Headphones', Icon='audio-headset',
+                         Adapter='/org/bluez/hci0', Paired=True, Connected=False)
+            def scan():
+                device = {'org.bluez.Device1': {k: dict(data=v) for k,v in props.items()},
+                          'org.bluez.Battery1': {'Percentage': {'data': 0}}}
+                with patch('devices.query', return_value=json.dumps({'data': [{'path': device}]})):
+                    return paired_headsets(rows, base)
+            self.assertFalse(scan()[0]['battery'])
+            self.assertEqual(scan()[0]['seat'], 'seat1')
+            props['Connected'] = True
+            self.assertEqual(scan()[0]['battery'], '0%')
+            props['Paired'] = False
+            self.assertFalse(scan())
