@@ -29,7 +29,7 @@
 | Telink Wireless Gaming Keyboard | 320f:5088 | 已接入查询，本机未返回有效值 |
 | BY 2.4G 接收器 | 3554:fa09 | 已接入查询，本机未返回有效值 |
 
-协议依据来自 [Octans 的 KP40A 与 Ultimate 2 实现](https://github.com/s0ng1v/Octans/blob/b8bcede/engine/family_request.c)、[Battery 的 razer、atk_bitmouse、atk_keyboard、aula 和 eightbitdo 驱动](https://github.com/ahizechi/Battery/tree/fc95f7d/src/drivers)及 [Ultimate 2 协议文档](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux/blob/main/docs/PROTOCOL.md)。K20 GT（3837:60c6）不在查询范围，避免将其他迈从键盘的命令发给它。
+协议依据来自 [Octans 的 KP40A 与 Ultimate 2 实现](https://github.com/s0ng1v/Octans/blob/b8bcede/engine/family_request.c)、[Battery 的 razer、atk_bitmouse、atk_keyboard、aula 和 eightbitdo 驱动](https://github.com/ahizechi/Battery/tree/fc95f7d/src/drivers)及 [Ultimate 2 协议文档](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux/blob/main/docs/PROTOCOL.md)。K20 GT（3837:60c6）不在查询范围，它是带屏桌面音箱。
 
 ### 切换范围
 

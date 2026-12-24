@@ -16,7 +16,7 @@ FLAG = Path('/run/8bitdo-ruby')
 USB_NAMES = {
     '1532:00ab': '雷蛇 巴塞利斯蛇 V3 专业版',
     '373b:1216': 'ATK NK 无线鼠标接收器',
-    '3837:60c6': '迈从 K20 GT 键盘',
+    '3837:60c6': '迈从 K20 GT 桌面音箱',
     '320f:5088': '无线游戏键盘',
     '3554:fa09': 'CX 2.4G 无线接收器',
     '045e:0800': '微软 微型无线收发器 v2.0',
@@ -231,6 +231,8 @@ def scan(local_levels=(0, {})):
             status = '已识别' if pads else ('待机' if code in ('2dc8:3109','20dd:5127') else '无输入节点')
         elif read(dev/'bDeviceClass') == '09':
             kind, status = 'hub', '已连接'
+        elif code == '3837:60c6':
+            kind, status = 'usb_audio', '已连接'
         elif nodes and name!='MYSTIC LIGHT':
             kind, status = 'input', '已连接'
         else:
@@ -279,11 +281,11 @@ def scan(local_levels=(0, {})):
         if kind == 'input':
             if 'mouse' in original.lower() or 'basilisk' in original.lower():
                 icon = 'mouse'
-            elif 'ID_INPUT_KEYBOARD' in types or 'K20 GT' in name:
+            elif 'ID_INPUT_KEYBOARD' in types:
                 icon = 'keyboard'
             elif 'ID_INPUT_MOUSE' in types:
                 icon = 'mouse'
-        if kind == 'usb' and '01' in classes:
+        if kind in ('usb', 'usb_audio') and '01' in classes:
             icon = 'audio'
         if 'e0' in classes:
             icon = 'radio'
@@ -295,7 +297,7 @@ def scan(local_levels=(0, {})):
             active=not mismatch and (kind!='pad' or bool(pads)), um=um,
             more='\n'.join(info), number=devnum, count=read(dev/'urbnum')))
     rows.extend(paired_headsets(rows))
-    rows.sort(key=lambda r: (('pad','screen','hdmi_audio','headset','input','usb','hub').index(r['kind']),r['name']))
+    rows.sort(key=lambda r: (('pad','screen','hdmi_audio','headset','usb_audio','input','usb','hub').index(r['kind']),r['name']))
     for row in rows:
         if 'code' not in row:
             continue
