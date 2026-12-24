@@ -26,7 +26,11 @@ USB_NAMES = {
 }
 
 
-def display_name(code, product):
+def display_name(code, product, port=''):
+    # The CX receiver ID is shared by many keyboards. Only this port was verified.
+    if (port, code) == ('8-5.4', '3554:fa09'):
+        return '珂芝 K75 V2 无线键盘'
+
     if product.endswith(' Hub') or product.endswith(' Hub [MTT]'):
         return product.replace(' Hub', ' 集线器')
     return USB_NAMES.get(code, product)
@@ -210,10 +214,12 @@ def scan(local_levels=(0, {})):
             summary.append('标称 '+rates[0])
         if not rates:
             summary.append(code+extra)
-        name = display_name(code, name)
+        name = display_name(code, name, dev.name)
         info = ['原始名称  '+original, 'USB '+dev.name+'    '+code, '设备编号  '+read(dev/'devnum'),
                 '协商速率  '+read(dev/'speed')+' Mb/s', 'USB 归属  '+parent_seat,
                 '电源状态  '+read(dev/'power/runtime_status')]
+        if name.startswith('珂芝 K75 V2'):
+            info.append('型号来源  本机端口标注（KZZI K75 V2）')
         if kind in ('pad', 'input') or battery:
             info.insert(2, '电量  '+(battery or '未上报')+source)
         if rates:

@@ -49,6 +49,11 @@ class TestPanel(unittest.TestCase):
         self.assertEqual(display_name('05e3:0610', 'USB2.1 Hub'), 'USB2.1 集线器')
         self.assertEqual(display_name('1234:5678', 'Example'), 'Example')
 
+    def test_keyboard_port(self):
+        self.assertIn('K75 V2', display_name('3554:fa09', '2.4G Wireless Receiver', '8-5.4'))
+        self.assertNotIn('K75', display_name('3554:fa09', '2.4G Wireless Receiver', '8-5.2'))
+        self.assertNotIn('K75', display_name('320f:5088', 'Wireless Gaming Keyboard', '8-5.4'))
+
     def test_device_scope(self):
         port = 'pci-0000:1a:00.4-usb-0:2.2'
         for pid in ('2dc8:3109', '2dc8:310b', '057e:2009'):
