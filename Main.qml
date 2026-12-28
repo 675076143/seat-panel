@@ -257,6 +257,14 @@ K.AbstractApplicationWindow {
                 C.ToolTip.visible: hovered; C.ToolTip.text: "连接记录"
             }
         }
+        C.ToolButton {
+            objectName: "driverAlert"
+            visible: !!win.snapshot.driverAlert
+            text: (win.snapshot.driverAlert || "") + "  ·  查看诊断"
+            icon.name: "dialog-warning"
+            palette.buttonText: win.warning
+            onClicked: manageDialog.showPage(3)
+        }
         RowLayout {
             visible: win.narrow
             Repeater {

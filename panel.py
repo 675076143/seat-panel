@@ -14,6 +14,7 @@ from PyQt6.QtQml import QQmlApplicationEngine
 # KDE's desktop Qt Quick Controls style needs QApplication for native style metrics.
 from PyQt6.QtWidgets import QApplication
 
+from management import driver_checks
 from events import Events
 from performance import Sampler
 from devices import FLAG, NAMES, scan
@@ -25,10 +26,16 @@ class Reader(QThread):
     result = pyqtSignal(object)
 
     local_levels = (0, {})
+    next_check = 0
 
     def run(self):
         try:
-            self.result.emit(scan(self.local_levels))
+            snap = scan(self.local_levels)
+            if time.monotonic() >= self.next_check:
+                self.alert = next((r['title']+' '+r['status'] for r in driver_checks() if not r['ok']), '')
+                self.next_check = time.monotonic()+30
+            snap['driverAlert'] = self.alert
+            self.result.emit(snap)
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             self.result.emit(str(error))
 
@@ -389,7 +396,7 @@ class Backend(QObject):
                 for r in snap['rows']]
         pads = [r for r in rows if r.get('um')]
         owner = snap['owner']
-        state = dict(rows=rows, sessions=snap['sessions'], owner=owner, names=list(NAMES),
+        state = dict(driverAlert=snap.get('driverAlert',''), rows=rows, sessions=snap['sessions'], owner=owner, names=list(NAMES),
                      attached=bool(pads),
                      mismatch=any(r['seat'] != f'seat{owner}' or r['status'] == '席位不一致'
                                   for r in pads))

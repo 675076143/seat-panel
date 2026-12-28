@@ -161,12 +161,53 @@ def sessions(action, key):
     return data
 
 
-def diagnostics(action, key):
+def driver_checks(root=Path('/'), current=None):
+    current = current or os.uname().release
+    modules = root/'usr/lib/modules'
+    targets = [current]
+    for folder in modules.glob('*-cachyos'):
+        if (folder.name != current and (folder/'vmlinuz').is_file()
+                and re.fullmatch(r'[0-9.]+-[0-9]+-cachyos', folder.name)):
+            targets.append(folder.name)
     rows = []
+    for target in targets:
+        if target == current and len(targets)>1 and not (modules/current).is_dir():
+            continue
+        live = target == current
+        title = '北通 · ' + ('当前内核' if live else '已安装内核')
+        status = '缺少驱动'
+        reason = '检查对应内核头文件和 xpad-beitong 的 DKMS 构建日志。'
+        ok = False
+        try:
+            expected = root/'var/lib/dkms/xpad-beitong'
+            copies = list(expected.glob(f'*/{target}/x86_64/module/xpad.ko*'))
+            if copies:
+                path = Path(run('modinfo','-k',target,'-n','xpad',timeout=2))
+                version = run('modinfo','-F','srcversion',str(path),timeout=2)
+                if (path.parent.name != 'dkms' or not version or
+                        not any(run('modinfo','-F','srcversion',str(p),timeout=2)==version for p in copies)):
+                    status = '驱动未生效'
+                    reason = '系统选用的 xpad 与北通 DKMS 构建结果不符，请检查模块优先级。'
+                elif live and (root/'sys/module/xpad').exists():
+                    loaded = (root/'sys/module/xpad/srcversion').read_text().strip()
+                    ok = loaded == version
+                    status = '已加载' if ok else '运行版本不符'
+                    reason = '' if ok else '当前 xpad 与磁盘版本不同。保存工作并确认两个席位空闲后再重启。'
+                else:
+                    ok, status, reason = True, '已就绪', ''
+        except (OSError,RuntimeError,subprocess.TimeoutExpired):
+            status, reason = '无法核验', '检查 modinfo、模块索引及 DKMS 安装状态。'
+        rows.append(dict(title=title, status=status, ok=ok, fix=False,
+                         reason=(target+'  '+reason).strip()))
+    return rows
+
+
+def diagnostics(action, key):
     if action == 'start':
         if key not in AUDIO:
             raise ValueError('不允许操作此服务')
         run('systemctl','--user','start',key)
+    rows = driver_checks()
     units = [(s,True) for s in AUDIO] + [(s,False) for s in TIMERS]
     if os.getuid()==1001:
         units.append(('steam-seat-library-sync.service',True))

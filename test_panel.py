@@ -186,6 +186,15 @@ class TestPanel(unittest.TestCase):
         QTest.qWait(450)
         self.assertFalse(self.backend.perfTimer.isActive())
 
+    def test_driver_alert(self):
+        alert = visual(self.window.contentItem(), 'driverAlert')
+        self.assertFalse(alert.property('visible'))
+        self.backend.update_data(dict(inventory(),driverAlert='北通 · 当前内核 缺少驱动'))
+        QTest.qWait(50)
+        self.assertTrue(alert.property('visible'))
+        self.backend.update_data(inventory())
+        self.assertFalse(alert.property('visible'))
+
     def test_same_seat(self):
         dialog = self.window.findChild(QObject, 'confirm')
         self.drag('device-um', 'seat0')

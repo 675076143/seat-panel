@@ -58,9 +58,10 @@ class Management(unittest.TestCase):
         run.assert_not_called()
 
     @patch.object(m,'run')
+    @patch.object(m,"driver_checks",return_value=[])
     @patch.object(m,'displays',return_value=dict(outputs=[]))
     @patch.object(m,'audio',return_value=dict(outputs=[{}]))
-    def test_diagnostics(self,audio,displays,run):
+    def test_diagnostics(self,audio,displays,checks,run):
         def answer(*cmd):
             if '--failed' in cmd:
                 return 'example.service loaded failed failed example\napp-steam@11.service loaded failed\napp-steam@22.service loaded failed'
@@ -73,3 +74,38 @@ class Management(unittest.TestCase):
         self.assertEqual([r['status'] for r in result['rows'] if r['title']=='Steam 启动记录'],['2 条历史失败'])
         self.assertTrue(any(r['title']=='显示输出' and not r['ok'] for r in result['rows']))
         self.assertFalse(any('start' in c.args for c in run.call_args_list))
+
+
+class DriverChecks(unittest.TestCase):
+    def test_driver_states(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            release = '7.4.0-6-cachyos'
+            (root/'usr/lib/modules'/release).mkdir(parents=True)
+            def check():
+                return m.driver_checks(root,release)[0]['status']
+            self.assertEqual(check(), '缺少驱动')
+            copy = root/'var/lib/dkms/xpad-beitong/1.4'/release/'x86_64/module/xpad.ko.zst'
+            copy.parent.mkdir(parents=True)
+            copy.touch()
+            with patch.object(m,'run',side_effect=lambda *a,**kw: '/updates/dkms/xpad.ko' if '-n' in a else 'ABC'):
+                self.assertEqual(check(), '已就绪')
+                loaded = root/'sys/module/xpad/srcversion'
+                loaded.parent.mkdir(parents=True)
+                loaded.write_text('ABC')
+                self.assertEqual(check(), '已加载')
+                loaded.write_text('XYZ')
+                self.assertEqual(check(), '运行版本不符')
+                for other in ['7.4.2-1-cachyos','7.4.0-rc7-1-cachyos-rc']:
+                    image = root/'usr/lib/modules'/other/'vmlinuz'
+                    image.parent.mkdir(parents=True)
+                    image.touch()
+                rows = m.driver_checks(root,release)
+                self.assertEqual(len(rows),2)
+                self.assertIn('7.4.2-1-cachyos',rows[1]['reason'])
+            with patch.object(m,'run',side_effect=['/kernel/xpad.ko','XYZ']):
+                self.assertEqual(check(), '驱动未生效')
+            with patch.object(m,'run',side_effect=RuntimeError):
+                self.assertEqual(check(), '无法核验')
