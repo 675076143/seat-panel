@@ -9,7 +9,7 @@ done
 /usr/bin/python3 -I -c 'from PyQt6 import QtWidgets, QtQml, QtQuick, QtQuickControls2, QtDBus; import psutil'
 test -r /usr/lib/qt6/qml/org/kde/kirigami/qmldir || { echo "请安装 kirigami" >&2; exit 1; }
 desktop-file-validate switch/8bitdo-seat.desktop
-udevadm verify 72-z-8bitdo-seat.rules
+udevadm verify 72-z-8bitdo-seat.rules 72-z-seat-panel-keyboards.rules
 desktop-file-validate seat-panel.desktop
 install -d /usr/local/bin /usr/local/libexec
 install -m 755 switch/8bitdo-seat /usr/local/libexec/
@@ -24,7 +24,7 @@ install -m 644 panel.py devices.py events.py performance.py steam_panel.py Steam
 install -m 755 seat-panel /usr/local/bin/seat-panel
 install -m 644 seat-panel.svg /usr/local/share/icons/hicolor/scalable/apps/
 install -m 644 seat-panel.desktop /usr/local/share/applications/
-install -m 644 72-z-8bitdo-seat.rules /etc/udev/rules.d/
+install -m 644 72-z-8bitdo-seat.rules 72-z-seat-panel-keyboards.rules /etc/udev/rules.d/
 udevadm control --reload
 udevadm trigger --action=change --subsystem-match=usb --attr-match=idVendor=2dc8 --settle
 for user in robin Ruby; do

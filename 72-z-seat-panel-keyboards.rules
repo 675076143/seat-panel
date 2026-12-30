@@ -1,0 +1,5 @@
+# Defaults only. Confirmed seat-panel assignments sort after this file.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", KERNEL=="8-5.2", ATTR{idVendor}=="320f", ATTR{idProduct}=="5088", TAG+="seat", ENV{ID_SEAT}="seat1"
+ACTION!="remove", KERNELS=="8-5.2", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5088", ENV{ID_SEAT}="seat1"
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", KERNEL=="8-5.4", ATTR{idVendor}=="3554", ATTR{idProduct}=="fa09", TAG+="seat", ENV{ID_SEAT}="seat0"
+ACTION!="remove", KERNELS=="8-5.4", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", ENV{ID_SEAT}="seat0"

@@ -16,13 +16,14 @@ class UsbTransactions(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         self.enterContext(patch.multiple(usb, USB=base / 'devices', RULES=base / 'rules',
-                                         FLAG=base / 'flag'))
+                                         FLAG=base / 'flag', RUNTIME=base / 'run'))
         usb.USB.mkdir()
         usb.RULES.mkdir()
         self.hub = self.add('3-2', '1a40:0201', '09')
         self.mouse = self.add('3-2.1', '1532:00ab')
         self.pad = self.add('3-2.6', '20bc:5127')
         self.other = self.add('3-20.1', 'ffff:2222')
+        self.command = self.enterContext(patch.object(usb, 'command'))
         self.apply = self.enterContext(patch.object(usb, 'apply'))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
@@ -74,6 +75,50 @@ class UsbTransactions(unittest.TestCase):
         self.assertEqual(len(files),3)
         self.assertFalse(any('3-20' in p.name for p in files))
         subprocess.run(['udevadm','verify',*files],check=True,capture_output=True)
+
+    def test_trial_does_not_replace_saved_rule_until_confirmed(self):
+        self.handoff(self.mouse)
+        saved, = usb.RULES.iterdir()
+        def inspect(devices, target):
+            trial, = (usb.RUNTIME / 'udev/rules.d').glob('*.rules')
+            self.assertGreater(trial.name, saved.name)
+            self.assertIn('seat0', trial.read_text())
+            self.assertIn('seat1', saved.read_text())
+        self.apply.side_effect = inspect
+        self.handoff(self.mouse, target='0')
+        self.assertIn('seat0', saved.read_text())
+        self.assertFalse(list(usb.RUNTIME.rglob('*.rules')))
+
+    def test_reuse_port_and_receiver_mode(self):
+        self.handoff(self.pad)
+        (self.pad/'idVendor').write_text('20dd')
+        self.handoff(self.pad, target='0')
+        saved, = usb.RULES.iterdir()
+        self.assertIn('seat0', saved.read_text())
+        (self.pad/'idVendor').write_text('abcd')
+        self.handoff(self.pad)
+        self.assertEqual(len(list(usb.RULES.iterdir())), 2)
+        self.assertIn('seat0', saved.read_text())
+
+    def test_save_failure_restores_entire_hub(self):
+        self.add('3-2.2', '2dc8:3109')
+        self.handoff(self.hub)
+        original = {p: p.read_bytes() for p in usb.RULES.iterdir()}
+        self.command.side_effect = OSError('reload failed')
+        with self.assertRaises(OSError):
+            self.handoff(self.hub, target='0')
+        self.assertEqual(original, {p: p.read_bytes() for p in usb.RULES.iterdir()})
+        self.assertTrue(usb.FLAG.exists())
+        self.assertFalse([p for p in usb.RUNTIME.rglob('*') if p.is_file()])
+
+    def test_keyboard_defaults_and_precedence(self):
+        defaults = Path(__file__).with_name('72-z-seat-panel-keyboards.rules')
+        for port, code, target in [('8-5.2', '320f:5088', '1'), ('8-5.4', '3554:fa09', '0')]:
+            self.assertIn(usb.rule(port, code, target), defaults.read_text())
+            self.handoff(self.add(port, code), target=str(1-int(target)))
+            saved, = usb.RULES.glob(f'*{port}-*.rules')
+            self.assertGreater(saved.name, defaults.name)
+            self.assertIn(usb.rule(port, code, str(1-int(target))), saved.read_text())
 
     def test_hotplug_and_invalid_target(self):
         old=usb.signature(usb.inventory('3-2'))

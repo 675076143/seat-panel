@@ -10,7 +10,7 @@ USB = Path('/sys/bus/usb/devices')
 DRM = Path('/sys/class/drm')
 INPUT = Path('/sys/class/input')
 NAMES = ('Robin', 'Ruby')
-FLAG = Path('/run/8bitdo-ruby')
+FLAG = Path('/etc/udev/seat-panel-8bitdo-ruby')
 
 
 USB_NAMES = {

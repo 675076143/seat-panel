@@ -586,7 +586,7 @@ K.AbstractApplicationWindow {
             TextLine {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: confirm.device.um ? "所有八位堂 USB 手柄将一起切换。当前游戏中的八位堂输入会中断。" :
+                text: confirm.device.um ? "所有八位堂 USB 手柄将一起切换。当前游戏中的八位堂输入会中断。重启后保留分配。" :
                       "该 USB 设备的所有接口会一起转移。请先暂停使用，确认目标席位已登录。切换需要系统授权，未确认保留会自动撤回。"
             }
             TextLine {
@@ -620,7 +620,7 @@ K.AbstractApplicationWindow {
         title: "保留这次切换？"
         contentItem: ColumnLayout {
             TextLine { Layout.fillWidth: true; text: keep.device; font.bold: true }
-            TextLine { Layout.fillWidth: true; text: keep.seconds+" 秒后自动撤回。请确认键鼠仍可操作。"; wrapMode: Text.Wrap }
+            TextLine { Layout.fillWidth: true; text: keep.seconds+" 秒后自动撤回。确认键鼠可用后点击「保留」，重启后仍生效。"; wrapMode: Text.Wrap }
             C.ProgressBar { Layout.fillWidth: true; from:0; to:24; value: keep.seconds }
         }
         Timer {

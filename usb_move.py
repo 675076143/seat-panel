@@ -10,8 +10,9 @@ import sys
 import tempfile
 
 USB = Path('/sys/bus/usb/devices')
-RULES = Path('/run/udev/rules.d')
-FLAG = Path('/run/8bitdo-ruby')
+RULES = Path('/etc/udev/rules.d')
+RUNTIME = Path('/run')
+FLAG = Path('/etc/udev/seat-panel-8bitdo-ruby')
 PORT = r'[0-9]+-[0-9]+(?:[.][0-9]+)*'
 LOCK = '/run/8bitdo-seat.lock'
 
@@ -122,7 +123,9 @@ def changes(devices, target):
         if is_eight(p, code):
             edits[FLAG] = b'' if target == '1' else None
         else:
-            path = RULES / f'72-zz-seat-panel-{p.name}.rules'
+            # Reusing a port with another device must not forget the original.
+            key = '20bc-5127' if code == '20dd:5127' else code.replace(':', '-')
+            path = RULES / f'72-zz-seat-panel-{p.name}-{key}.rules'
             edits[path] = rule(p.name, code, target, read(p/'bDeviceClass') == '09').encode()
     return edits
 
@@ -143,19 +146,38 @@ def transaction(port, code, number, target, members):
                     devices.append((p, c, read(p/'devnum')))
     RULES.mkdir(parents=True, exist_ok=True)
     edits = changes(devices, target)
-    before = {path: path.read_bytes() if path.exists() else None for path in edits}
+    # /etc takes precedence over /run for identical filenames. Give trials
+    # a later, distinct filename so the saved rule survives a reboot mid-trial.
+    runtime = RUNTIME / 'udev/rules.d'
+    runtime.mkdir(parents=True, exist_ok=True)
+    trial = {}
+    for path, content in edits.items():
+        if path == FLAG:
+            trial[RUNTIME / f'seat-panel-trial-8bitdo-{target}'] = b''
+        else:
+            trial[runtime / path.name.replace('72-zz-', '72-zzz-')] = content
     keep = False
+    saved = {}
     try:
-        for path, content in edits.items():
+        for path, content in trial.items():
             write_file(path, content)
         apply(devices, target)
         print('READY', flush=True)
-        if select.select([sys.stdin], [], [], 25)[0]:
-            keep = os.read(0, 8) == b'keep\n'
+        if select.select([sys.stdin], [], [], 25)[0] and os.read(0, 8) == b'keep\n':
+            for path, content in edits.items():
+                previous = path.read_bytes() if path.exists() else None
+                write_file(path, content)
+                saved[path] = previous
+            for path in trial:
+                path.unlink(missing_ok=True)
+            command('control', '--reload')
+            keep = True
     finally:
         if not keep:
-            for path, content in before.items():
+            for path, content in saved.items():
                 write_file(path, content)
+            for path in trial:
+                path.unlink(missing_ok=True)
             apply(devices)
     return 0 if keep else 3
 

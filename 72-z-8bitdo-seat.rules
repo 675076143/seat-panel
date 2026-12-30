@@ -4,5 +4,7 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="057e", ATTR{idPro
 GOTO="um2_end"
 LABEL="um2_assign"
 TAG+="seat", ENV{ID_SEAT}="seat0"
-TEST=="/run/8bitdo-ruby", ENV{ID_SEAT}="seat1"
+TEST=="/etc/udev/seat-panel-8bitdo-ruby", ENV{ID_SEAT}="seat1"
+TEST=="/run/seat-panel-trial-8bitdo-0", ENV{ID_SEAT}="seat0"
+TEST=="/run/seat-panel-trial-8bitdo-1", ENV{ID_SEAT}="seat1"
 LABEL="um2_end"
