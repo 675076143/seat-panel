@@ -1,4 +1,7 @@
 """Physical IOC input switching from Robin's local Plasma session."""
+from contextlib import contextmanager
+import select
+import socket
 import fcntl
 import json
 import os
@@ -44,13 +47,45 @@ def selected(name):
         return False
 
 
+@contextmanager
+def display_lock():
+    # Both seats can open this installed file without write permission.
+    with open(__file__, 'rb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('另一项显示操作正在进行，请稍后重试') from None
+        yield
+
+
+def drm_event(sock):
+    data, origin = sock.recvfrom(65536)
+    return origin[0]==0 and b'SUBSYSTEM=drm' in data.split(b'\0')
+
+
+def wait_quiet(sock, minimum):
+    start = last = time.monotonic()
+    while True:
+        now = time.monotonic()
+        if now-start >= 15:
+            raise RuntimeError('显示接口持续变化，已停止切换')
+        delay = min(start+15-now, max(0, start+minimum-now, last+2-now))
+        if not select.select([sock], [], [], delay)[0]:
+            if time.monotonic()-last < 2:
+                raise RuntimeError("显示接口持续变化，已停止切换")
+            return
+        if drm_event(sock):
+            last = time.monotonic()
+
+
 def guard(start):
     events = run('journalctl','-b','--since',f'@{start:.6f}','-o','cat','--no-pager',
                  '_COMM=kwin_wayland','+','_TRANSPORT=kernel')
     if events.count('lttpr_caps phy_repeater_cnt') > 1:
         raise RuntimeError('DP 链路反复重新探测，已停止切换')
     if any(msg in events for msg in ('Pageflip timed out','REG_WAIT timeout','dsc2_enable',
-                                       'GPU reset begin','flip_done timed out')):
+                                       'GPU reset begin','flip_done timed out','Pageflip arrived after all',
+                                       'amdgpu_job_timedout','[drm] *ERROR* flip_done')):
         raise RuntimeError('检测到显示驱动超时或 DSC 异常，已停止后续操作，请检查连接记录')
 
 
@@ -75,18 +110,36 @@ def configure(out, enable):
     run(*args)
 
 
-def settle(start, enabled, main):
-    time.sleep(6)
-    guard(start)
+def check_layout(enabled, main):
+    if (read(Path('/run/multiseat-display-mode'))!='shared' or
+            read(connector(DP)/'enabled')!='enabled'):
+        raise RuntimeError('双席状态或 DP 输出已变化，已停止切换')
     out = outputs()
-    if (out[HDMI]['enabled'] != enabled or
+    if (not out[HDMI]['connected'] or out[HDMI]['enabled'] != enabled or
             read(connector(HDMI)/'enabled') != ('enabled' if enabled else 'disabled') or
-            any(main[k]!=out['DP-1'][k] for k in ('enabled','currentModeId','scale','pos'))):
+            any(main.get(k)!=out['DP-1'].get(k) for k in
+                ('connected','enabled','currentModeId','scale','pos','rotation','size','hdr'))):
         raise RuntimeError('显示布局发生变化，已停止继续切换')
 
 
-def switch(target):
-    start = time.time()-10
+def checkpoint(sock, start, enabled, main, minimum=0):
+    if minimum:
+        wait_quiet(sock, minimum)
+    guard(start)
+    check_layout(enabled, main)
+    guard(start)
+    # A DRM event during validation invalidates the snapshot.
+    for _ in range(512):
+        if not select.select([sock], [], [], 0)[0]:
+            return
+        if drm_event(sock):
+            raise RuntimeError('检查期间显示接口发生变化，已停止切换')
+    raise RuntimeError('设备事件过多，无法确认显示状态')
+
+
+def switch(target, sock):
+    start = time.time()-60
+    wait_quiet(sock, 2)
     guard(start)
     out = outputs()
     main = out['DP-1']
@@ -96,34 +149,53 @@ def switch(target):
     source = DP if target==HDMI else HDMI
     if selected(source):
         if target==HDMI and not out[HDMI]['enabled']:
+            checkpoint(sock,start,False,main)
             configure(out,True)
-            settle(start,True,main)
+            checkpoint(sock,start,True,main,6)
         if not selected(source):
             raise RuntimeError('IOC 输入源已变化，已中止。请检查显示器自动选源')
-        guard(start)
+        checkpoint(sock,start,True,main)
         run('ddcutil','setvcp','60','0'+CODES[target],'--bus',bus(source),'--noverify')
-        settle(start,True,main)
+        checkpoint(sock,start,True,main,6)
         if not selected(target):
             raise RuntimeError('未确认换源，保留 HDMI。请在 IOC 手动选 DP 后拖回 Ruby')
     elif not selected(target):
         raise RuntimeError('无法读取 IOC 当前输入源，请确认 DDC/CI 已开启、自动选源已关闭')
     if target==DP and out[HDMI]['enabled']:
-        guard(start)
+        if not selected(DP):
+            raise RuntimeError('未确认 DP 输入，保留 HDMI')
+        checkpoint(sock,start,True,main)
         configure(out,False)
-        settle(start,False,main)
+        checkpoint(sock,start,False,main,6)
     elif target==HDMI and not outputs()[HDMI]['enabled']:
         raise RuntimeError('IOC 已选 HDMI 但无输出，请手动选 DP 后再借用')
+
+
+def protected_switch(target, marker):
+    if marker.exists() and float(marker.read_text()) > time.monotonic():
+        raise RuntimeError('上次换屏未完成或刚结束，请等待冷却后再试（最长 60 秒）')
+    if not run('journalctl','-b','-k','-n','1','--no-pager','-o','json').startswith('{'):
+        raise RuntimeError('无法检查内核日志，已取消切换')
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as sock:
+        sock.bind((0,1))
+        marker.write_text(str(time.monotonic()+60))
+        try:
+            switch(target, sock)
+        except Exception as exc:
+            marker.write_text(str(time.monotonic()+60))
+            raise RuntimeError(f'{exc}。已暂停借还 60 秒，请检查 IOC 输入源') from exc
+        marker.write_text(str(time.monotonic()+10))
 
 
 def main(arg):
     if (os.getenv('XDG_SEAT')!='seat0' or pwd.getpwuid(os.getuid()).pw_name!='robin'
             or arg not in ('0','1')):
         raise RuntimeError('请在 Robin 本地桌面拖动 IOC 显示器')
-    with open('/run/multiseat-display-mode.lock','r+') as lock:
+    with display_lock(), open('/run/multiseat-display-mode.lock','r+') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if read(Path('/run/multiseat-display-mode'))!='shared':
             raise RuntimeError('旧显示服务仍在管理双屏，请先恢复双席模式')
-        switch(HDMI if arg=='0' else DP)
+        protected_switch(HDMI if arg=='0' else DP, Path(os.environ['XDG_RUNTIME_DIR'])/'seat-panel-ioc-until')
 
 
 if __name__=='__main__':

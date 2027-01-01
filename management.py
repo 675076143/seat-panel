@@ -269,7 +269,12 @@ def perform(page, action, key, value):
     if page=='audio':
         return audio_action(action,key,value)
     if page=='display':
-        note = trial(key,value,wait_choice) if action=='mode' else ''
+        note = ''
+        if action=='mode':
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from loan import display_lock
+            with display_lock():
+                note = trial(key,value,wait_choice)
         return dict(displays(),note=note)
     if page=='sessions':
         return sessions(action,key)
