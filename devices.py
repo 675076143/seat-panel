@@ -84,6 +84,21 @@ MONITOR_NAMES = {
 }
 
 
+def merge_ioc(rows):
+    pair = {r['key'].split('-',1)[1]:r for r in rows
+            if r['kind']=='screen' and r.get('original')=='27M2V-D'}
+    dp, hdmi = pair.get('DP-3'), pair.get('HDMI-A-1')
+    if not dp or not hdmi or dp['seat']!='seat1' or hdmi['seat']!='seat0':
+        return
+    live = hdmi if hdmi['active'] else dp
+    rows.remove(hdmi)
+    dp.update(key='ioc-27m2v', seat=live['seat'], active=live['active'],
+              physical=os.getenv('XDG_SEAT')=='seat0', detail='DP-3  ·  HDMI-A-1',
+              status='HDMI 已启用' if hdmi['active'] else dp['status'],
+              more='显示归属按 HDMI 输出是否启用判断。请在 Robin 拖动切换。\n'+
+                   'Ruby 使用核显 DP，Robin 使用独显 HDMI。请关闭显示器自动选源并开启 DDC/CI。')
+
+
 def monitor_name(port):
     try:
         data = (port / 'edid').read_bytes()
@@ -206,6 +221,7 @@ def scan(local_levels=(0, {})):
                 name=title, original=original, detail=card.name+'  ·  '+conn,
                 status=('HDMI 已启用' if enabled else 'HDMI 未启用') if soundbar else ('使用中' if enabled else '未启用'), active=enabled, icon='audio' if soundbar else 'screen',
                 more='原始名称  '+original+'\n'+str(port)+'\nHDMI / DP 接口由显卡管理，不能单独更改 logind 席位。'))
+    merge_ioc(rows)
     power = batteries(usb)
     levels, measured = vendor_levels()
     for dev in usb:

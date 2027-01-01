@@ -421,7 +421,10 @@ class Backend(QObject):
             self.message.emit('设备或归属已变化，请刷新后重试')
             self.refresh()
             return
-        if row.get('um'):
+        if key == 'ioc-27m2v' and row.get('physical'):
+            program = '/usr/bin/python3'
+            args = ['-I', str(ROOT/'loan.py'), str(target)]
+        elif row.get('um'):
             program = '/usr/bin/systemctl'
             args = ['start', f'8bitdo-seat@{NAMES[target].lower()}.service']
         elif row.get('code') and members:
@@ -466,7 +469,9 @@ class Backend(QObject):
             text = '已撤回，恢复原分配'
         else:
             error = bytes(self.job.readAllStandardError()).decode(errors='replace').strip()
-            if 'pkexec must be setuid root' in error:
+            if self.moving.get('physical'):
+                text = error[-180:] or '物理换源未完成，请检查 IOC 输入'
+            elif 'pkexec must be setuid root' in error:
                 text = '当前环境无法启动授权，请从桌面应用菜单重新打开席位控制台'
             elif code == 126:
                 text = '已取消授权，设备未切换'

@@ -8,9 +8,6 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0,str(Path(__file__).resolve().parent))
-import loan
-
 AUDIO = ('pipewire.service', 'pipewire-pulse.service', 'wireplumber.service')
 TIMERS = ('steam-seat-library-permissions.timer', 'steam-seat-auto-share.timer')
 
@@ -273,8 +270,7 @@ def perform(page, action, key, value):
         return audio_action(action,key,value)
     if page=='display':
         note = trial(key,value,wait_choice) if action=='mode' else ''
-        status = loan.manage(run,'scan' if action=='mode' else action)
-        return dict(displays(),note=note,loan=status)
+        return dict(displays(),note=note)
     if page=='sessions':
         return sessions(action,key)
     if page=='health':

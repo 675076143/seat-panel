@@ -69,7 +69,7 @@ K.AbstractApplicationWindow {
     function tone(index) {
         return index === 0 ? (dark ? "#aaaaff" : "#5148c7") : (dark ? "#63dfd0" : "#007871")
     }
-    function detailsOnly(d) { return ["screen","hdmi_audio","headset"].includes(d.kind) }
+    function detailsOnly(d) { return !d.physical && ["screen","hdmi_audio","headset"].includes(d.kind) }
     function other(d) { return d.seat === "seat0" ? 1 : 0 }
     function ask(d, target) {
         if (!d || backend.busy || target !== other(d) || confirm.visible) return
@@ -472,7 +472,7 @@ K.AbstractApplicationWindow {
                                     id: quick
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    visible: row.movable && !row.displayOnly && !win.dragging &&
+                                    visible: row.movable && !row.modelData.physical && !row.displayOnly && !win.dragging &&
                                         (win.narrow || row.hovered || grip.containsMouse || hovered || visualFocus)
                                     symbol: "arrow"
                                     rotation: seat.index ? 180 : 0
@@ -586,7 +586,10 @@ K.AbstractApplicationWindow {
             TextLine {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: confirm.device.um ? "所有八位堂 USB 手柄将一起切换。当前游戏中的八位堂输入会中断。重启后保留分配。" :
+                text: confirm.device.physical ? (confirm.targetSeat === 0 ?
+                      "将 IOC 切到独显 HDMI，扩展至主屏右侧。Ruby 无需登录，若正在使用会失去画面。请先保存工作，物理换源曾导致整机冻结。" :
+                      "将 IOC 切回核显 DP，确认输入后关闭 HDMI 扩展。请先保存工作。") :
+                      confirm.device.um ? "所有八位堂 USB 手柄将一起切换。当前游戏中的八位堂输入会中断。重启后保留分配。" :
                       "该 USB 设备的所有接口会一起转移。请先暂停使用，确认目标席位已登录。切换需要系统授权，未确认保留会自动撤回。"
             }
             TextLine {

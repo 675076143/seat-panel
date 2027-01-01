@@ -28,7 +28,7 @@ C.Dialog {
         request()
     }
     function screenName(key) {
-        const row = (backend.state.rows || []).find(r => r.key.endsWith("-"+key) && ["screen","hdmi_audio"].includes(r.kind))
+        const row = (backend.state.rows || []).find(r => (r.key.endsWith("-"+key) || (r.key==="ioc-27m2v" && ["DP-3","HDMI-A-1"].includes(key))) && ["screen","hdmi_audio"].includes(r.kind))
         return row ? row.name + "  ·  " + key : key
     }
     width: Math.min(parent.width - 22, 710)
@@ -195,30 +195,6 @@ C.Dialog {
                             currentIndex: view.outputs.findIndex(s=>s.index===stream.modelData.sink)
                             onActivated: index => view.request("route",stream.modelData.key,view.outputs[index].key)
                         }
-                    }
-                }
-                Group {
-                    id: loan
-                    readonly property var info: view.state.loan || ({})
-                    visible: view.page === "display" && !!info.side
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label { text: "借屏  ·  IOC 27M2V-D"; font.bold: true; Layout.fillWidth: true }
-                        C.Button {
-                            text: loan.info.running ? "归还" : loan.info.side === "offer" ? "允许借屏" : "借用"
-                            onClicked: view.request(loan.info.running ? "return" : loan.info.side)
-                        }
-                    }
-                    Hint {
-                        text: loan.info.running ? "借屏服务运行中，等待连接或正在扩展。任一席位均可归还。"
-                            : loan.info.side === "offer" ? "允许后 90 秒内 Robin 可在此全屏显示扩展桌面。Alt+Tab 可切回控制台。"
-                            : "先在 Ruby 允许借屏，再选择虚拟屏幕。仅传输扩展画面，不切换 HDMI。"
-                    }
-                    Timer {
-                        interval: 3000
-                        running: loan.visible && view.visible && !!loan.info.running
-                        repeat: true
-                        onTriggered: if (!view.busy && !view.changing) view.request()
                     }
                 }
                 Repeater {

@@ -93,6 +93,21 @@ class TestPanel(unittest.TestCase):
         QTest.mouseRelease(self.window, Qt.MouseButton.LeftButton, pos=end)
         QTest.qWait(100)
 
+    def test_physical_display_drag(self):
+        dialog = self.window.findChild(QObject,'confirm')
+        for owner in (1,0):
+            data = inventory()
+            data['rows'] = [dict(key='ioc-27m2v',kind='screen',seat=f'seat{owner}',
+                physical=True,active=True,name='IOC',detail='DP / HDMI',icon='screen',
+                status='使用中',more='')]
+            self.backend.update_data(data)
+            QTest.qWait(120)
+            self.drag('device-ioc-27m2v','seat'+str(1-owner))
+            self.assertTrue(dialog.property('visible'))
+            self.assertEqual(dialog.property('targetSeat'),1-owner)
+            dialog.reject()
+            QTest.qWait(200)
+
     def test_drag_both_directions(self):
         dialog = self.window.findChild(QObject, 'confirm')
         with patch('panel.QProcess') as proc:
