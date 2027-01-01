@@ -24,6 +24,18 @@
 
 本机需安装 `pactl`（libpulse）、`kscreen-doctor`（libkscreen）、`kcmshell6`、KDE 设置模块、systemd 和 logind。面板不启动常驻管理服务。
 
+### 借屏与归还
+
+两边都登录 Plasma Wayland 后，在「管理 → 显示管理」操作。
+
+1. Ruby 点击「允许借屏」。单次等待 90 秒，超时后自动取消。
+2. Robin 点击「借用」，在 KDE 选择虚拟屏幕。把窗口移到新桌面，Ruby 会全屏显示该画面。可在 Robin 的显示设置里调整虚拟屏位置。
+3. 任一方点击「归还」。Ruby 可用 Alt+Tab 回到控制台。关闭借屏窗口或退出图形会话也会结束连接。紧急停止可在本席位运行 `systemctl --user stop seat-panel-loan.service`。
+
+曾经切换 IOC 信号源时发生 AMD 显示栈冻结。借屏不调用原切换脚本，不写 DDC，不启停物理输出，也不修改主屏刷新率。它使用 KDE 桌面门户提供的虚拟显示器和 PipeWire，经过本机 Unix 套接字将 1920 × 1080 画面送到 Ruby，存在缩放、传输延迟和额外资源开销。Ruby 需要保持登录，原有应用继续运行。双方按系统账号验证连接，仅接受单个虚拟屏幕，不传键鼠、音频，不监听网络端口。Ruby 及其会话中的程序可以看到扩展画面，请勿放入敏感内容。
+
+借屏额外依赖 python-dbus、python-gobject、xdg-desktop-portal-kde、PipeWire、gstreamer、gst-plugin-pipewire、gst-plugins-base 和 gst-plugins-bad。若提示门户缺少 ScreenCast 接口，检查当前用户的桌面门户是否在 KDE 环境启动。用 `journalctl --user -u seat-panel-loan.service` 查看本席位的日志。
+
 ### Steam 游戏共享
 
 「管理 → Steam 游戏共享」使用本机现有的双席位共享引擎。依赖 `/etc/steam-seat-library.json`、`/usr/local/libexec/steam-seat-library.py`、acl 和 systemd 的共享服务，面板安装脚本不会部署或更改它们。没有安装共享工具时，其他面板功能仍可使用。
